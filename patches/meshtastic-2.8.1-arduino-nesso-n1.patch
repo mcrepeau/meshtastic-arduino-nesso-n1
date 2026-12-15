@@ -1,8 +1,19 @@
 diff --git a/src/Power.cpp b/src/Power.cpp
-index 14398692..5ce22c6c 100644
+index 1439869..d0e45d7 100644
 --- a/src/Power.cpp
 +++ b/src/Power.cpp
-@@ -1033,6 +1033,7 @@ void Power::reboot()
+@@ -982,6 +982,10 @@ bool Power::setup()
+ #ifdef HAS_ADS1115
+     } else if (ads1115Init()) {
+         found = true;
++#endif
++#if defined(ARDUINO_NESSO_N1) && defined(HAS_BQ27220)
++    } else if (bq27220Init()) {
++        found = true;
+ #endif
+     } else if (analogInit()) {
+         found = true;
+@@ -1033,6 +1037,7 @@ void Power::reboot()
      waypointStore.saveToFlash();
  #endif
  #if defined(ARCH_ESP32)
@@ -10,8 +21,87 @@ index 14398692..5ce22c6c 100644
      ESP.restart();
  #elif defined(ARCH_NRF52)
      nrf52FlashQuiesce();
+@@ -2180,6 +2185,65 @@ bool Power::lipoChargerInit()
+ void Power::lipoChargerRetry() {}
+ #endif
+ 
++#if defined(ARDUINO_NESSO_N1) && defined(HAS_BQ27220)
++/**
++ * Nesso N1 battery level: on-board BQ27220 fuel gauge (I2C 0x55).
++ *
++ * The upstream LipoCharger path is compiled out on this board (HAS_PPM is not
++ * set: the charger is an AW32001E, not a BQ25896) and there is no BATTERY_PIN,
++ * so without this class batteryLevel stays NULL and no battery state is ever
++ * reported. VIN_DETECT (P5 of the 0x44 PI4IO expander) tells USB vs battery.
++ */
++class NessoBQ27220BatteryLevel : public HasBatteryLevel
++{
++  private:
++    BQ27220 *bq = nullptr;
++
++  public:
++    bool runOnce()
++    {
++        Wire.beginTransmission(BQ27220_ADDR);
++        if (Wire.endTransmission() != 0) {
++            LOG_WARN("BQ27220 not responding at 0x%x", (uint8_t)BQ27220_ADDR);
++            return false;
++        }
++        bq = new BQ27220;
++        bq->setDefaultCapacity(BQ27220_DESIGN_CAPACITY);
++        if (!bq->init()) {
++            LOG_WARN("BQ27220 init failed");
++            delete bq;
++            bq = nullptr;
++            return false;
++        }
++        LOG_INFO("BQ27220 gauge ready: %u mV, %d%%", bq->getVoltage(), bq->getChargePercent());
++        return true;
++    }
++
++    virtual int getBatteryPercent() override { return bq ? bq->getChargePercent() : -1; }
++    virtual uint16_t getBattVoltage() override { return bq ? bq->getVoltage() : 0; }
++    virtual bool isBatteryConnect() override { return bq && bq->getVoltage() > 0; }
++    virtual bool isVbusIn() override
++    {
++        // VIN_DETECT: P5 of the second PI4IO expander (0x44), asserted when USB power is present
++        return gpio_ext_get(0x44, 5) != 0;
++    }
++    virtual bool isCharging() override { return isVbusIn() && isBatteryConnect(); }
++};
++
++static NessoBQ27220BatteryLevel nessoBattery;
++
++bool Power::bq27220Init()
++{
++    if (nessoBattery.runOnce()) {
++        batteryLevel = &nessoBattery;
++        return true;
++    }
++    return false;
++}
++#else
++bool Power::bq27220Init() { return false; }
++#endif
++
+ #ifdef HELTEC_MESH_SOLAR
+ #include "meshSolarApp.h"
+ 
+diff --git a/src/Power.h b/src/Power.h
+index 6a7bd21..b05a5dc 100644
+--- a/src/Power.h
++++ b/src/Power.h
+@@ -127,6 +127,8 @@ class Power : public concurrency::OSThread
+     bool max17048Init();
+     /// Setup a Lipo charger
+     bool lipoChargerInit();
++    /// Setup the on-board BQ27220 fuel gauge (Nesso N1)
++    bool bq27220Init();
+     /// Retry a fuel gauge that did not come up during setup
+     void lipoChargerRetry();
+     /// Setup a meshSolar battery sensor
 diff --git a/src/configuration.h b/src/configuration.h
-index 6d5587d8..e6475669 100644
+index 6d5587d..e647566 100644
 --- a/src/configuration.h
 +++ b/src/configuration.h
 @@ -286,6 +286,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
@@ -24,7 +114,7 @@ index 6d5587d8..e6475669 100644
  #define LPS22HB_ADDR_ALT 0x5D
  #define SFA30_ADDR 0x5D
 diff --git a/src/detect/ScanI2C.h b/src/detect/ScanI2C.h
-index be42b165..7cc3f8a4 100644
+index be42b16..7cc3f8a 100644
 --- a/src/detect/ScanI2C.h
 +++ b/src/detect/ScanI2C.h
 @@ -115,6 +115,7 @@ class ScanI2C
@@ -36,7 +126,7 @@ index be42b165..7cc3f8a4 100644
  
      // typedef uint8_t DeviceAddress;
 diff --git a/src/detect/ScanI2CTwoWire.cpp b/src/detect/ScanI2CTwoWire.cpp
-index 22772609..1bb87645 100644
+index 2277260..1bb8764 100644
 --- a/src/detect/ScanI2CTwoWire.cpp
 +++ b/src/detect/ScanI2CTwoWire.cpp
 @@ -200,6 +200,8 @@ bool probeHM330x(TwoWire *i2cBus, uint8_t address)
@@ -110,7 +200,7 @@ index 22772609..1bb87645 100644
                  // get MAX30102 PARTID
                  registerValue = getRegisterValue(ScanI2CTwoWire::RegisterLocation(addr, 0xFF), 1);
 diff --git a/src/graphics/TFTDisplay.cpp b/src/graphics/TFTDisplay.cpp
-index 485acd20..ab444016 100644
+index 485acd2..ab44401 100644
 --- a/src/graphics/TFTDisplay.cpp
 +++ b/src/graphics/TFTDisplay.cpp
 @@ -17,6 +17,10 @@
@@ -348,7 +438,7 @@ index 485acd20..ab444016 100644
      GpioPin *p = new GpioVirtPin(); // Just simulate a pin
  #endif
 diff --git a/src/graphics/draw/MenuHandler.cpp b/src/graphics/draw/MenuHandler.cpp
-index 0876f39f..3ddeb2fc 100644
+index 0876f39..3ddeb2f 100644
 --- a/src/graphics/draw/MenuHandler.cpp
 +++ b/src/graphics/draw/MenuHandler.cpp
 @@ -48,6 +48,8 @@
@@ -518,7 +608,7 @@ index 0876f39f..3ddeb2fc 100644
          BrightnessPickerMenu();
          break;
 diff --git a/src/graphics/draw/MenuHandler.h b/src/graphics/draw/MenuHandler.h
-index a2cc14e6..18b555e8 100644
+index a2cc14e..18b555e 100644
 --- a/src/graphics/draw/MenuHandler.h
 +++ b/src/graphics/draw/MenuHandler.h
 @@ -31,6 +31,7 @@ class menuHandler
@@ -562,7 +652,7 @@ index a2cc14e6..18b555e8 100644
  using GPSFormatOption = MenuOption<meshtastic_DeviceUIConfig_GpsCoordinateFormat>;
  using NodeNameOption = MenuOption<bool>;
 diff --git a/src/input/InputBroker.cpp b/src/input/InputBroker.cpp
-index d1367165..92e3a97e 100644
+index d136716..92e3a97 100644
 --- a/src/input/InputBroker.cpp
 +++ b/src/input/InputBroker.cpp
 @@ -544,4 +544,8 @@ void InputBroker::Init()
@@ -575,7 +665,7 @@ index d1367165..92e3a97e 100644
 +#endif
  }
 diff --git a/src/input/i2cButton.cpp b/src/input/i2cButton.cpp
-index 0ae69d26..7dfbb6d3 100644
+index 0ae69d2..7dfbb6d 100644
 --- a/src/input/i2cButton.cpp
 +++ b/src/input/i2cButton.cpp
 @@ -2,7 +2,7 @@
@@ -735,7 +825,7 @@ index 0ae69d26..7dfbb6d3 100644
 \ No newline at end of file
 +#endif
 diff --git a/src/input/i2cButton.h b/src/input/i2cButton.h
-index 1ad90860..992efd5c 100644
+index 1ad9086..992efd5 100644
 --- a/src/input/i2cButton.h
 +++ b/src/input/i2cButton.h
 @@ -4,7 +4,7 @@
@@ -748,7 +838,7 @@ index 1ad90860..992efd5c 100644
  class i2cButtonThread : public Observable<const InputEvent *>, public concurrency::OSThread
  {
 diff --git a/src/main.cpp b/src/main.cpp
-index d9f48187..af4fae8d 100644
+index d9f4818..af4fae8 100644
 --- a/src/main.cpp
 +++ b/src/main.cpp
 @@ -613,7 +613,7 @@ void setup()
@@ -761,7 +851,7 @@ index d9f48187..af4fae8d 100644
      digitalWrite(LORA_CS, 1);
      c6l_init();
 diff --git a/src/main.h b/src/main.h
-index 9d7849c0..34a9cc99 100644
+index 9d7849c..34a9cc9 100644
 --- a/src/main.h
 +++ b/src/main.h
 @@ -117,6 +117,8 @@ void nrf52Setup(), esp32Setup(), nrf52Loop(), esp32Loop(), rp2040Setup(), rp2040
@@ -774,7 +864,7 @@ index 9d7849c0..34a9cc99 100644
  
  meshtastic_DeviceMetadata getDeviceMetadata();
 diff --git a/src/mesh/generated/meshtastic/telemetry.pb.h b/src/mesh/generated/meshtastic/telemetry.pb.h
-index 0f8d9acd..f752104d 100644
+index 0f8d9ac..f752104 100644
 --- a/src/mesh/generated/meshtastic/telemetry.pb.h
 +++ b/src/mesh/generated/meshtastic/telemetry.pb.h
 @@ -127,7 +127,9 @@ typedef enum _meshtastic_TelemetrySensorType {
@@ -800,7 +890,7 @@ index 0f8d9acd..f752104d 100644
  
  
 diff --git a/src/modules/SerialModule.cpp b/src/modules/SerialModule.cpp
-index 6828a53f..65c7eb50 100644
+index 6828a53..65c7eb5 100644
 --- a/src/modules/SerialModule.cpp
 +++ b/src/modules/SerialModule.cpp
 @@ -97,7 +97,11 @@ SerialModuleRadio *serialModuleRadio;
@@ -816,7 +906,7 @@ index 6828a53f..65c7eb50 100644
  #error "Unsupported SERIAL_PRINT_PORT value. Allowed values are 0, 1, or 2."
  #endif
 diff --git a/src/modules/Telemetry/EnvironmentTelemetry.cpp b/src/modules/Telemetry/EnvironmentTelemetry.cpp
-index 50f00ea7..b799833a 100644
+index 50f00ea..b799833 100644
 --- a/src/modules/Telemetry/EnvironmentTelemetry.cpp
 +++ b/src/modules/Telemetry/EnvironmentTelemetry.cpp
 @@ -63,6 +63,8 @@ extern void drawCommonHeader(OLEDDisplay *display, int16_t x, int16_t y, const c
@@ -838,7 +928,7 @@ index 50f00ea7..b799833a 100644
  #endif
 diff --git a/src/modules/Telemetry/Sensor/QMP6988Sensor.cpp b/src/modules/Telemetry/Sensor/QMP6988Sensor.cpp
 new file mode 100644
-index 00000000..05d9af66
+index 0000000..05d9af6
 --- /dev/null
 +++ b/src/modules/Telemetry/Sensor/QMP6988Sensor.cpp
 @@ -0,0 +1,294 @@
@@ -1138,7 +1228,7 @@ index 00000000..05d9af66
 +#endif
 diff --git a/src/modules/Telemetry/Sensor/QMP6988Sensor.h b/src/modules/Telemetry/Sensor/QMP6988Sensor.h
 new file mode 100644
-index 00000000..11ad8184
+index 0000000..11ad818
 --- /dev/null
 +++ b/src/modules/Telemetry/Sensor/QMP6988Sensor.h
 @@ -0,0 +1,67 @@
@@ -1210,7 +1300,7 @@ index 00000000..11ad8184
 +
 +#endif
 diff --git a/src/nimble/NimbleBluetooth.cpp b/src/nimble/NimbleBluetooth.cpp
-index e01c32c7..753b806f 100644
+index e01c32c..753b806 100644
 --- a/src/nimble/NimbleBluetooth.cpp
 +++ b/src/nimble/NimbleBluetooth.cpp
 @@ -753,11 +753,18 @@ class NimbleBluetoothServerCallback : public BLEServerCallbacks
@@ -1263,7 +1353,7 @@ index e01c32c7..753b806f 100644
 +}
  #endif
 diff --git a/src/nimble/NimbleBluetooth.h b/src/nimble/NimbleBluetooth.h
-index dad0a8c9..055d4ae1 100644
+index dad0a8c..055d4ae 100644
 --- a/src/nimble/NimbleBluetooth.h
 +++ b/src/nimble/NimbleBluetooth.h
 @@ -13,6 +13,7 @@ class NimbleBluetooth : BluetoothApi
@@ -1275,7 +1365,7 @@ index dad0a8c9..055d4ae1 100644
  
    private:
 diff --git a/src/platform/esp32/main-esp32.cpp b/src/platform/esp32/main-esp32.cpp
-index 1cc1a1c8..6fa14e7d 100644
+index 1cc1a1c..6fa14e7 100644
 --- a/src/platform/esp32/main-esp32.cpp
 +++ b/src/platform/esp32/main-esp32.cpp
 @@ -121,9 +121,16 @@ void setBluetoothEnable(bool enable)
@@ -1297,7 +1387,7 @@ index 1cc1a1c8..6fa14e7d 100644
  void esp32ReleaseBluetoothMemoryIfUnused()
 diff --git a/variants/esp32c6/arduino_nesso_n1/GpioExtLogic.cpp b/variants/esp32c6/arduino_nesso_n1/GpioExtLogic.cpp
 new file mode 100644
-index 00000000..0f9a1a3f
+index 0000000..0f9a1a3
 --- /dev/null
 +++ b/variants/esp32c6/arduino_nesso_n1/GpioExtLogic.cpp
 @@ -0,0 +1,2 @@
@@ -1305,7 +1395,7 @@ index 00000000..0f9a1a3f
 +// ESP-IDF variant build does not pull in the firmware protobuf include chain.
 diff --git a/variants/esp32c6/arduino_nesso_n1/GpioExtLogic.h b/variants/esp32c6/arduino_nesso_n1/GpioExtLogic.h
 new file mode 100644
-index 00000000..040b59ce
+index 0000000..040b59c
 --- /dev/null
 +++ b/variants/esp32c6/arduino_nesso_n1/GpioExtLogic.h
 @@ -0,0 +1,19 @@
@@ -1330,7 +1420,7 @@ index 00000000..040b59ce
 +};
 diff --git a/variants/esp32c6/arduino_nesso_n1/README.md b/variants/esp32c6/arduino_nesso_n1/README.md
 new file mode 100644
-index 00000000..372fa4b5
+index 0000000..372fa4b
 --- /dev/null
 +++ b/variants/esp32c6/arduino_nesso_n1/README.md
 @@ -0,0 +1,76 @@
@@ -1412,7 +1502,7 @@ index 00000000..372fa4b5
 +`0x44` address conflict.
 diff --git a/variants/esp32c6/arduino_nesso_n1/pins_arduino.h b/variants/esp32c6/arduino_nesso_n1/pins_arduino.h
 new file mode 100644
-index 00000000..9cb52891
+index 0000000..9cb5289
 --- /dev/null
 +++ b/variants/esp32c6/arduino_nesso_n1/pins_arduino.h
 @@ -0,0 +1,22 @@
@@ -1440,7 +1530,7 @@ index 00000000..9cb52891
 +
 diff --git a/variants/esp32c6/arduino_nesso_n1/platformio.ini b/variants/esp32c6/arduino_nesso_n1/platformio.ini
 new file mode 100644
-index 00000000..3d677ed3
+index 0000000..3d677ed
 --- /dev/null
 +++ b/variants/esp32c6/arduino_nesso_n1/platformio.ini
 @@ -0,0 +1,38 @@
@@ -1484,7 +1574,7 @@ index 00000000..3d677ed3
 + ${esp32c6_base.build_src_filter} +<../variants/esp32c6/arduino_nesso_n1>
 diff --git a/variants/esp32c6/arduino_nesso_n1/variant.cpp b/variants/esp32c6/arduino_nesso_n1/variant.cpp
 new file mode 100644
-index 00000000..7d44c243
+index 0000000..7d44c24
 --- /dev/null
 +++ b/variants/esp32c6/arduino_nesso_n1/variant.cpp
 @@ -0,0 +1,138 @@
@@ -1628,7 +1718,7 @@ index 00000000..7d44c243
 +}
 diff --git a/variants/esp32c6/arduino_nesso_n1/variant.h b/variants/esp32c6/arduino_nesso_n1/variant.h
 new file mode 100644
-index 00000000..35871796
+index 0000000..3587179
 --- /dev/null
 +++ b/variants/esp32c6/arduino_nesso_n1/variant.h
 @@ -0,0 +1,90 @@
