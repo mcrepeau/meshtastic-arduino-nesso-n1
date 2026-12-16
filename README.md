@@ -3,30 +3,25 @@
 Community firmware port of [Meshtastic](https://meshtastic.org/) for the
 **Arduino Nesso N1** (ESP32-C6).
 
-> **Status: BETA** — the firmware boots and is used for daily testing. The
-> BLE 0.2 fixes make Bluetooth **noticeably more stable**, including on
-> Android, but the port is still under active testing. Some peripherals are
-> missing or only partially verified (see [Known issues](#known-issues)).
->
-> This is an unofficial, community-maintained port. It is **not** affiliated
-> with, sponsored by, or endorsed by Meshtastic or Arduino. Use at your own
-> risk.
+This is a fork of the [original Arduino Nesso N1 port](https://github.com/chinderdelis/meshtastic-arduino-nesso-n1) by chinderdelis. The port applies board-specific patches to the [upstream Meshtastic firmware](https://github.com/meshtastic/firmware).
 
-## Overview
+## Releases and source branches
 
-This repository contains the board support needed to build Meshtastic for the
-Arduino Nesso N1, on top of the upstream firmware:
+- [Nesso N1 2.8.3 r1](https://github.com/mcrepeau/meshtastic-arduino-nesso-n1/releases/tag/nesso-v2.8.3.65961e2-r1) is the current
+  prebuilt release. The 2.8.3 port was tested on an Arduino Nesso N1 and is
+  based on [Meshtastic v2.8.3.65961e2 Alpha](https://github.com/meshtastic/firmware/releases/tag/v2.8.3.65961e2).
+  The [`meshstatic-2.8.3` branch](https://github.com/mcrepeau/meshtastic-arduino-nesso-n1/tree/meshstatic-2.8.3) contains its patch and build instructions.
+- `main` contains the Meshtastic 2.8.1 port. The
+  [`nesso-v2.8.1.8e6a88d-r1` tag](https://github.com/mcrepeau/meshtastic-arduino-nesso-n1/tree/nesso-v2.8.1.8e6a88d-r1) marks that baseline.
 
-- Upstream base: Meshtastic firmware **v2.8.1** (tag `v2.8.1.8e6a88d`)
-- Board variant: `arduino-nesso-n1`
-- MCU: **ESP32-C6**, 8 MB flash, Bluetooth (BLE) enabled
+The build target is `arduino-nesso-n1` (ESP32-C6, 8 MB flash). The
+`patches/` directory contains changes to upstream firmware, and `variants/`
+contains a reference copy of the board sources. This is an unofficial,
+community-maintained port.
 
-The changes are provided as a patch against upstream (`patches/`), plus a copy
-of the board variant sources (`variants/`) for reference.
+## Bluetooth improvements
 
-## What's new in beta (BLE 0.2)
-
-This is the second public build and focuses on Bluetooth reliability:
+The port includes three Bluetooth reliability changes:
 
 - **2M PHY and Data Length Extension (DLE)** are now requested on every
   ESP32-C6 connection. The old Pixel 8-era workaround (`#if 0`) is gone, so
@@ -44,6 +39,8 @@ quicker, and re-pairing after reboot is reliable. Bluetooth has been tested
 and reported as more stable on both Android and iOS.
 
 ## Hardware support
+
+These results are from testing the 2.8.1 baseline.
 
 | Feature | Status | Notes |
 | --- | --- | --- |
@@ -71,15 +68,16 @@ and reported as more stable on both Android and iOS.
 
 ## Quick start (prebuilt image)
 
-Download the 8 MB merged image from a [release or CI build](#ci-builds)
-and flash it at offset `0x0`:
+Download the 8 MB factory image from the [Nesso N1 2.8.3 r1 release](https://github.com/mcrepeau/meshtastic-arduino-nesso-n1/releases/tag/nesso-v2.8.3.65961e2-r1).
+Flash it at offset `0x0` for a fresh install.
 
 ```bash
 esptool --chip esp32c6 --port /dev/ttyACM0 --baud 921600 \
-  write-flash 0x0 NessoN1-Meshtastic-2.8.1.8e6a88d-8MB.bin
+  write-flash 0x0 NessoN1-Meshtastic-2.8.3.65961e2-8MB.bin
 ```
 
-Optional, for a clean start (erases settings/NVS):
+For a full flash erase, run this command before the write command above.
+It removes the existing firmware and settings.
 
 ```bash
 esptool --chip esp32c6 --port /dev/ttyACM0 erase-flash
@@ -93,26 +91,24 @@ Then reset / re-plug the USB cable. If the serial port does not appear, hold
 > credentials, or keys — only bootloader, partitions, application, and the
 > LittleFS assets.
 
-### Upgrading from the alpha build
+### Upgrading an existing installation
 
-After flashing, **forget/remove the device from your phone's Bluetooth list
-and pair again**. Old bonds from the alpha firmware are the most common cause
-of odd BLE behaviour after an update.
-
-If you only want to test the Bluetooth changes and keep your current settings,
-flash the application partition instead (bootloader and partition table are
-unchanged):
+To keep your settings on an existing Nesso N1 installation with the same
+partition layout, use the app-only image from the same release.
 
 ```bash
 esptool --chip esp32c6 --port /dev/ttyACM0 --baud 921600 \
-  write-flash 0x10000 NessoN1-Meshtastic-2.8.1.8e6a88d.app.bin
+  write-flash 0x10000 NessoN1-Meshtastic-2.8.3.65961e2.app.bin
 ```
+
+If Bluetooth pairing fails after updating, forget the device in your phone's
+Bluetooth settings and pair again.
 
 ## CI builds
 
 - **Tagged builds.** Pushing a version tag matching `nesso-v*-r*`, such as
-  `nesso-v2.8.1.8e6a88d-r2`, builds the tagged commit and publishes the binaries
-  and checksums under [GitHub Releases](../../releases).
+  `nesso-v2.8.3.65961e2-r1`, builds the tagged commit and publishes the binaries
+  and checksums under [GitHub Releases](https://github.com/mcrepeau/meshtastic-arduino-nesso-n1/releases).
 - **On-demand builds.** Open **Actions → Build Nesso N1 firmware → Run workflow**,
   select the branch, and start the run. Download the `nesso-n1-firmware-…`
   artifact from the completed run.
@@ -120,7 +116,10 @@ esptool --chip esp32c6 --port /dev/ttyACM0 --baud 921600 \
 Both build types produce an 8 MB factory image for offset `0x0`, an app-only
 image for offset `0x10000`, and `SHA256SUMS.txt`.
 
-## Build from source
+## Build from source (2.8.1 baseline)
+
+These instructions apply to `main`. For 2.8.3, follow the
+[build instructions on `meshstatic-2.8.3`](https://github.com/mcrepeau/meshtastic-arduino-nesso-n1/tree/meshstatic-2.8.3#build-from-source).
 
 1. Clone the upstream firmware and check out the base tag:
 
@@ -179,7 +178,10 @@ if a key is already present as `# CONFIG_... is not set`, change it to `=y`
 
 ## Technical notes
 
-### Bluetooth (BLE)
+### Wi-Fi and Bluetooth (BLE)
+
+Use the Meshtastic phone app's network settings to enter your Wi-Fi SSID and
+password.
 
 - On the Nesso N1, Bluetooth can stay connected while the device joins a Wi-Fi
   network. The two settings are independent. If an earlier build switched
@@ -200,6 +202,9 @@ if a key is already present as `# CONFIG_... is not set`, change it to `=y`
 The board uses an ST7789 panel driven through LovyanGFX in landscape
 orientation (`TFT_HEIGHT 240`, `TFT_WIDTH 135`, offsets `X -52`, `Y 40`,
 `TFT_OFFSET_ROTATION 2`).
+
+Use **Theme** in the on-device display settings to change the screen colors.
+The backlight supports on and off, so the brightness slider is unavailable.
 
 ### Battery and input power
 
@@ -238,6 +243,7 @@ variants/                                  Board variant sources (pins, display,
 
 ## Credits
 
+- [chinderdelis](https://github.com/chinderdelis/meshtastic-arduino-nesso-n1) developed the original Arduino Nesso N1 port.
 - [Meshtastic firmware](https://github.com/meshtastic/firmware) — upstream
   project and firmware.
 - [Arduino](https://www.arduino.cc/) — Nesso N1 hardware.
