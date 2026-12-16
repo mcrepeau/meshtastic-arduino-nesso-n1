@@ -523,7 +523,7 @@ index 485acd2..ab44401 100644
      GpioPin *p = new GpioVirtPin(); // Just simulate a pin
  #endif
 diff --git a/src/graphics/draw/MenuHandler.cpp b/src/graphics/draw/MenuHandler.cpp
-index 0876f39..2da8966 100644
+index 0876f39..0e60ba5 100644
 --- a/src/graphics/draw/MenuHandler.cpp
 +++ b/src/graphics/draw/MenuHandler.cpp
 @@ -48,6 +48,8 @@
@@ -665,7 +665,19 @@ index 0876f39..2da8966 100644
              service->reloadConfig(SEGMENT_CONFIG);
              rebootAtMsec = Time::timerEndsAtMillis(DEFAULT_REBOOT_SECONDS * 1000);
          }
-@@ -2732,9 +2834,9 @@ void menuHandler::screenOptionsMenu()
+@@ -2722,9 +2824,8 @@ void menuHandler::wifiToggleMenu()
+ 
+ void menuHandler::screenOptionsMenu()
+ {
+-    // Check if brightness is supported
+-#if defined(T_DECK)
+-    // TDeck Doesn't seem to support brightness at all, at least not reliably
++#if defined(T_DECK) || defined(TFT_BL_EXT)
++    // T-Deck brightness is unreliable. Expander backlights only support on and off.
+     bool hasSupportBrightness = false;
+ #elif defined(ST7789_CS) || defined(USE_OLED) || defined(USE_SSD1306) || defined(USE_SH1106) || defined(USE_SH1107)
+     bool hasSupportBrightness = true;
+@@ -2732,17 +2833,23 @@ void menuHandler::screenOptionsMenu()
      bool hasSupportBrightness = false;
  #endif
  
@@ -677,8 +689,9 @@ index 0876f39..2da8966 100644
 +    static int optionsEnumArray[8] = {Back};
      int options = 1;
  
-     // Only show brightness for B&W displays
-@@ -2743,6 +2845,13 @@ void menuHandler::screenOptionsMenu()
+-    // Only show brightness for B&W displays
+     if (hasSupportBrightness) {
+         optionsArray[options] = "Brightness";
          optionsEnumArray[options++] = Brightness;
      }
  
@@ -692,7 +705,7 @@ index 0876f39..2da8966 100644
      optionsArray[options] = "Frame Visibility";
      optionsEnumArray[options++] = FrameToggles;
  
-@@ -2766,6 +2875,9 @@ void menuHandler::screenOptionsMenu()
+@@ -2766,6 +2873,9 @@ void menuHandler::screenOptionsMenu()
          if (selected == Brightness) {
              menuHandler::menuQueue = menuHandler::BrightnessPicker;
              screen->runNow();
@@ -702,7 +715,7 @@ index 0876f39..2da8966 100644
          } else if (selected == FrameToggles) {
              menuHandler::menuQueue = menuHandler::FrameToggles;
              screen->runNow();
-@@ -3228,6 +3340,9 @@ void menuHandler::handleMenuSwitch(OLEDDisplay *display)
+@@ -3228,6 +3338,9 @@ void menuHandler::handleMenuSwitch(OLEDDisplay *display)
      case MuiPicker:
          switchToMUIMenu();
          break;
