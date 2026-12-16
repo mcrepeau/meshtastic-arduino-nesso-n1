@@ -1,19 +1,38 @@
 diff --git a/src/Power.cpp b/src/Power.cpp
-index 1439869..a67269c 100644
+index 1439869..14625df 100644
 --- a/src/Power.cpp
 +++ b/src/Power.cpp
-@@ -982,6 +982,10 @@ bool Power::setup()
- #ifdef HAS_ADS1115
-     } else if (ads1115Init()) {
-         found = true;
-+#endif
-+#if defined(ARDUINO_NESSO_N1) && defined(HAS_BQ27220)
-+    } else if (bq27220Init()) {
-+        found = true;
+@@ -272,7 +272,9 @@ RAK9154Sensor rak9154Sensor;
+ XPowersPPM *PPM = NULL;
  #endif
-     } else if (analogInit()) {
+ 
+-#ifdef HAS_BQ27220
++#if defined(ARDUINO_NESSO_N1)
++#include "NessoPower.h"
++#elif defined(HAS_BQ27220)
+ #include "bq27220.h"
+ #endif
+ 
+@@ -966,6 +968,10 @@ bool Power::setup()
+     // those still come from the platform ADC via analogInit() below.
+     initSGM41562(SGM41562_WIRE);
+ #endif
++#if defined(ARDUINO_NESSO_N1)
++    // Keep polling USB and charger status even if the gauge misses a read at startup.
++    const bool found = true;
++#else
+     bool found = false;
+     if (axpChipInit()) {
          found = true;
-@@ -1033,6 +1037,7 @@ void Power::reboot()
+@@ -990,6 +996,7 @@ bool Power::setup()
+         found = true;
+ #endif
+     }
++#endif
+     attachPowerInterrupts();
+     enabled = found;
+     low_voltage_counter = 0;
+@@ -1033,6 +1040,7 @@ void Power::reboot()
      waypointStore.saveToFlash();
  #endif
  #if defined(ARCH_ESP32)
@@ -21,86 +40,114 @@ index 1439869..a67269c 100644
      ESP.restart();
  #elif defined(ARCH_NRF52)
      nrf52FlashQuiesce();
-@@ -2180,6 +2185,66 @@ bool Power::lipoChargerInit()
- void Power::lipoChargerRetry() {}
- #endif
+@@ -1147,6 +1155,22 @@ void Power::readPowerStatus()
+                                           // code doesn't run every time
+     OptionalBool isChargingNow = OptUnknown;
  
-+#if defined(ARDUINO_NESSO_N1) && defined(HAS_BQ27220)
-+/**
-+ * Nesso N1 battery level: on-board BQ27220 fuel gauge (I2C 0x55).
-+ *
-+ * The upstream LipoCharger path is compiled out on this board (HAS_PPM is not
-+ * set: the charger is an AW32001E, not a BQ25896) and there is no BATTERY_PIN,
-+ * so without this class batteryLevel stays NULL and no battery state is ever
-+ * reported. VIN_DETECT (P5 of the 0x44 PI4IO expander) tells USB vs battery.
-+ */
-+class NessoBQ27220BatteryLevel : public HasBatteryLevel
-+{
-+  private:
-+    BQ27220 *bq = nullptr;
-+
-+  public:
-+    bool runOnce()
-+    {
-+        Wire.beginTransmission(BQ27220_ADDR);
-+        if (Wire.endTransmission() != 0) {
-+            LOG_WARN("BQ27220 not responding at 0x%x", (uint8_t)BQ27220_ADDR);
-+            return false;
++#if defined(ARDUINO_NESSO_N1)
++    const auto sample = readNessoPower();
++    if (sample.externalPower.has_value()) {
++        usbPowered = *sample.externalPower ? OptTrue : OptFalse;
++    }
++    if (sample.charging.has_value()) {
++        isChargingNow = *sample.charging ? OptTrue : OptFalse;
++    }
++    if (sample.batteryVoltageMv >= 0) {
++        hasBattery = sample.batteryVoltageMv > 0 ? OptTrue : OptFalse;
++        if (hasBattery == OptTrue) {
++            batteryVoltageMv = sample.batteryVoltageMv;
++            batteryChargePercent = sample.batteryPercent;
 +        }
-+        bq = new BQ27220;
-+        bq->setDefaultCapacity(BQ27220_DESIGN_CAPACITY);
-+        if (!bq->init()) {
-+            LOG_WARN("BQ27220 init failed");
-+            delete bq;
-+            bq = nullptr;
-+            return false;
-+        }
-+        LOG_INFO("BQ27220 gauge ready: %u mV, %d%%", bq->getVoltage(), bq->getChargePercent());
-+        return true;
 +    }
-+
-+    virtual int getBatteryPercent() override { return bq ? bq->getChargePercent() : -1; }
-+    virtual uint16_t getBattVoltage() override { return bq ? bq->getVoltage() : 0; }
-+    virtual bool isBatteryConnect() override { return bq && bq->getVoltage() > 0; }
-+    virtual bool isVbusIn() override
-+    {
-+        // USB_VIN_DETECT: P5 of the second PI4IO expander (0x44). Active LOW when USB power
-+        // is present; the input has no pull configured and floats high on battery.
-+        return gpio_ext_get(0x44, 5) == 0;
-+    }
-+    virtual bool isCharging() override { return isVbusIn() && isBatteryConnect(); }
-+};
-+
-+static NessoBQ27220BatteryLevel nessoBattery;
-+
-+bool Power::bq27220Init()
-+{
-+    if (nessoBattery.runOnce()) {
-+        batteryLevel = &nessoBattery;
-+        return true;
-+    }
-+    return false;
-+}
 +#else
-+bool Power::bq27220Init() { return false; }
+     if (batteryLevel) {
+         hasBattery = batteryLevel->isBatteryConnect() ? OptTrue : OptFalse;
+ #ifndef NRF_APM
+@@ -1155,20 +1179,17 @@ void Power::readPowerStatus()
+ #endif
+         if (hasBattery) {
+             batteryVoltageMv = batteryLevel->getBattVoltage();
+-            // If the AXP192 returns a valid battery percentage, use it
+-            if (batteryLevel->getBatteryPercent() >= 0) {
+-                batteryChargePercent = batteryLevel->getBatteryPercent();
+-            } else {
+-                // If the AXP192 returns a percentage less than 0, the feature is either
+-                // not supported or there is an error In that case, we compute an
+-                // estimate of the charge percent based on open circuit voltage table
+-                // defined in power.h
+-                batteryChargePercent = clamp((int)(((batteryVoltageMv - (OCV[NUM_OCV_POINTS - 1] * NUM_CELLS)) * 1e2) /
+-                                                   ((OCV[0] * NUM_CELLS) - (OCV[NUM_OCV_POINTS - 1] * NUM_CELLS))),
+-                                             0, 100);
+-            }
++            batteryChargePercent = batteryLevel->getBatteryPercent();
+         }
+     }
 +#endif
 +
- #ifdef HELTEC_MESH_SOLAR
- #include "meshSolarApp.h"
++    // Fall back to the open-circuit voltage estimate when a gauge doesn't provide a percentage.
++    if (hasBattery == OptTrue && batteryChargePercent < 0) {
++        batteryChargePercent = clamp((int)(((batteryVoltageMv - (OCV[NUM_OCV_POINTS - 1] * NUM_CELLS)) * 1e2) /
++                                           ((OCV[0] * NUM_CELLS) - (OCV[NUM_OCV_POINTS - 1] * NUM_CELLS))),
++                                     0, 100);
++    }
  
-diff --git a/src/Power.h b/src/Power.h
-index 6a7bd21..b05a5dc 100644
---- a/src/Power.h
-+++ b/src/Power.h
-@@ -127,6 +127,8 @@ class Power : public concurrency::OSThread
-     bool max17048Init();
-     /// Setup a Lipo charger
-     bool lipoChargerInit();
-+    /// Setup the on-board BQ27220 fuel gauge (Nesso N1)
-+    bool bq27220Init();
-     /// Retry a fuel gauge that did not come up during setup
-     void lipoChargerRetry();
-     /// Setup a meshSolar battery sensor
+ // FIXME: IMO we shouldn't be littering our code with all these ifdefs.  Way
+ // better instead to make a Nrf52IsUsbPowered subclass (which shares a
+@@ -1267,17 +1288,27 @@ void Power::readPowerStatus()
+     // is 2.0 to 2.5V, current OCV min is set to 3100 that is large enough.
+     //
+ 
+-    if (batteryLevel) {
+-        // getBattVoltage() reports pack voltage; the OCV table is per cell.
+-        const bool shutdownNow =
+-            updateLowVoltageCounter(low_voltage_counter, powerStatus2.getHasBattery(), powerStatus2.getHasUSB(),
+-                                    batteryLevel->getBattVoltage(), OCV[NUM_OCV_POINTS - 1] * NUM_CELLS);
+-        if (low_voltage_counter)
+-            LOG_DEBUG("Low voltage counter: %d/%d", low_voltage_counter, LOW_VOLTAGE_READINGS_BEFORE_SHUTDOWN);
+-        if (shutdownNow) {
+-            LOG_INFO("Low voltage detected, trigger deep sleep");
+-            powerFSM.trigger(EVENT_LOW_BATTERY);
+-        }
++#if defined(ARDUINO_NESSO_N1)
++    // An unreadable USB signal can't establish that we're running on the battery.
++    if (usbPowered == OptUnknown) {
++        low_voltage_counter = 0;
++        return;
++    }
++    const uint16_t packVoltageMv = powerStatus2.getHasBattery() ? batteryVoltageMv : 0;
++#else
++    if (!batteryLevel) {
++        return;
++    }
++    const uint16_t packVoltageMv = batteryLevel->getBattVoltage();
++#endif
++    const bool shutdownNow = updateLowVoltageCounter(low_voltage_counter, powerStatus2.getHasBattery(),
++                                                     powerStatus2.getHasUSB(), packVoltageMv,
++                                                     OCV[NUM_OCV_POINTS - 1] * NUM_CELLS);
++    if (low_voltage_counter)
++        LOG_DEBUG("Low voltage counter: %d/%d", low_voltage_counter, LOW_VOLTAGE_READINGS_BEFORE_SHUTDOWN);
++    if (shutdownNow) {
++        LOG_INFO("Low voltage detected, trigger deep sleep");
++        powerFSM.trigger(EVENT_LOW_BATTERY);
+     }
+ }
+ 
+diff --git a/src/PowerFSM.cpp b/src/PowerFSM.cpp
+index b454b71..85e0c10 100644
+--- a/src/PowerFSM.cpp
++++ b/src/PowerFSM.cpp
+@@ -56,7 +56,11 @@ static bool isPowered()
+         3) On some boards we don't have the power management chip (like AXPxxxx) so we use EXT_PWR_DETECT GPIO pin to detect
+        external power source (see `isVbusIn()` in `Power.cpp`)
+     */
++#if defined(ARDUINO_NESSO_N1)
++    return !isPowerSavingMode && powerStatus && powerStatus->getHasUSB();
++#else
+     return !isPowerSavingMode && powerStatus && (!powerStatus->getHasBattery() || powerStatus->getHasUSB());
++#endif
+ }
+ 
+ #if defined(T5_S3_EPAPER_PRO)
 diff --git a/src/configuration.h b/src/configuration.h
 index 6d5587d..e647566 100644
 --- a/src/configuration.h
@@ -200,6 +247,43 @@ index 2277260..1bb8764 100644
              case RCWL9620_ADDR:
                  // get MAX30102 PARTID
                  registerValue = getRegisterValue(ScanI2CTwoWire::RegisterLocation(addr, 0xFF), 1);
+diff --git a/src/graphics/SharedUIDisplay.cpp b/src/graphics/SharedUIDisplay.cpp
+index 0b721bf..d77c313 100644
+--- a/src/graphics/SharedUIDisplay.cpp
++++ b/src/graphics/SharedUIDisplay.cpp
+@@ -219,12 +219,20 @@ void drawCommonHeader(OLEDDisplay *display, int16_t x, int16_t y, const char *ti
+     bool isCharging = powerStatus->getIsCharging();
+     bool usbPowered = powerStatus->getHasUSB();
+ 
+-    if (chargePercent >= 100) {
++#if defined(ARDUINO_NESSO_N1)
++    const bool showBatteryLevel = powerStatus->getHasBattery();
++    if (!showBatteryLevel) {
++        chargePercent = 0;
+         isCharging = false;
+     }
++#else
++    const bool showBatteryLevel = chargePercent != 101;
+     if (chargePercent == 101) {
+-        usbPowered = true; // Forcing this flag on for the express purpose that some devices have no concept of having a USB cable
+-                           // plugged in
++        usbPowered = true; // Devices without a USB detector use this sentinel.
++    }
++#endif
++    if (chargePercent >= 100) {
++        isCharging = false;
+     }
+ 
+     uint32_t now = millis();
+@@ -317,7 +325,7 @@ void drawCommonHeader(OLEDDisplay *display, int16_t x, int16_t y, const char *ti
+     statusLeftEndX = batteryX + 2;
+ #endif
+ 
+-    if (chargePercent != 101) {
++    if (showBatteryLevel) {
+         // === Battery % Display ===
+         char chargeStr[4];
+         snprintf(chargeStr, sizeof(chargeStr), "%d", chargePercent);
 diff --git a/src/graphics/TFTDisplay.cpp b/src/graphics/TFTDisplay.cpp
 index 485acd2..ab44401 100644
 --- a/src/graphics/TFTDisplay.cpp
@@ -652,6 +736,22 @@ index a2cc14e..18b555e 100644
  using GPSToggleOption = MenuOption<meshtastic_Config_PositionConfig_GpsMode>;
  using GPSFormatOption = MenuOption<meshtastic_DeviceUIConfig_GpsCoordinateFormat>;
  using NodeNameOption = MenuOption<bool>;
+diff --git a/src/graphics/draw/UIRenderer.cpp b/src/graphics/draw/UIRenderer.cpp
+index 909eeb4..5b2baf4 100644
+--- a/src/graphics/draw/UIRenderer.cpp
++++ b/src/graphics/draw/UIRenderer.cpp
+@@ -2175,7 +2175,11 @@ void UIRenderer::drawNavigationBar(OLEDDisplay *display, OLEDDisplayUiState *sta
+         char battStr[8];
+         int chargePercent = powerStatus->getBatteryChargePercent();
+         if (chargePercent == 101) {
++#if defined(ARDUINO_NESSO_N1)
++            snprintf(battStr, sizeof(battStr), "%s", powerStatus->getHasUSB() ? "USB" : "--");
++#else
+             snprintf(battStr, sizeof(battStr), "USB");
++#endif
+         } else {
+             snprintf(battStr, sizeof(battStr), "%s%d%%", powerStatus->getIsCharging() ? "+" : "", chargePercent);
+         }
 diff --git a/src/input/InputBroker.cpp b/src/input/InputBroker.cpp
 index d136716..92e3a97 100644
 --- a/src/input/InputBroker.cpp
@@ -890,6 +990,24 @@ index 0f8d9ac..f752104 100644
  
  
  
+diff --git a/src/mesh/http/ContentHandler.cpp b/src/mesh/http/ContentHandler.cpp
+index 7f9fbc4..74a4b26 100644
+--- a/src/mesh/http/ContentHandler.cpp
++++ b/src/mesh/http/ContentHandler.cpp
+@@ -739,7 +739,12 @@ void handleReport(HTTPRequest *req, HTTPResponse *res)
+     // power (has_* / is_charging were serialized as the strings "true"/"false")
+     out += ",\"power\":{";
+     out += "\"battery_percent\":";
+-    out += jsonNum(powerStatus->getBatteryChargePercent());
++#if defined(ARDUINO_NESSO_N1)
++    if (!powerStatus->getHasBattery() && !powerStatus->getHasUSB()) {
++        out += "null";
++    } else
++#endif
++        out += jsonNum(powerStatus->getBatteryChargePercent());
+     out += ",\"battery_voltage_mv\":";
+     out += jsonNum(powerStatus->getBatteryVoltageMv());
+     out += ",\"has_battery\":";
 diff --git a/src/modules/SerialModule.cpp b/src/modules/SerialModule.cpp
 index 6828a53..65c7eb5 100644
 --- a/src/modules/SerialModule.cpp
@@ -906,6 +1024,22 @@ index 6828a53..65c7eb5 100644
  #else
  #error "Unsupported SERIAL_PRINT_PORT value. Allowed values are 0, 1, or 2."
  #endif
+diff --git a/src/modules/Telemetry/DeviceTelemetry.cpp b/src/modules/Telemetry/DeviceTelemetry.cpp
+index 1b6b074..dc9c465 100644
+--- a/src/modules/Telemetry/DeviceTelemetry.cpp
++++ b/src/modules/Telemetry/DeviceTelemetry.cpp
+@@ -99,7 +99,11 @@ meshtastic_Telemetry DeviceTelemetryModule::getDeviceTelemetry()
+     t.time = getTime();
+     t.variant.device_metrics = meshtastic_DeviceMetrics_init_zero;
+     t.variant.device_metrics.has_air_util_tx = true;
++#if defined(ARDUINO_NESSO_N1)
++    t.variant.device_metrics.has_battery_level = powerStatus->getHasBattery() || powerStatus->getHasUSB();
++#else
+     t.variant.device_metrics.has_battery_level = true;
++#endif
+     t.variant.device_metrics.has_channel_utilization = true;
+     t.variant.device_metrics.has_uptime_seconds = true;
+     t.variant.device_metrics.air_util_tx = airTime->utilizationTXPercent();
 diff --git a/src/modules/Telemetry/EnvironmentTelemetry.cpp b/src/modules/Telemetry/EnvironmentTelemetry.cpp
 index 50f00ea..b799833 100644
 --- a/src/modules/Telemetry/EnvironmentTelemetry.cpp
@@ -1419,6 +1553,116 @@ index 0000000..040b59c
 +    void set(bool value) override { gpio_ext_set(address, pin, value); }
 +    uint8_t get() { return gpio_ext_get(address, pin); }
 +};
+diff --git a/variants/esp32c6/arduino_nesso_n1/NessoPower.cpp b/variants/esp32c6/arduino_nesso_n1/NessoPower.cpp
+new file mode 100644
+index 0000000..204fc1d
+--- /dev/null
++++ b/variants/esp32c6/arduino_nesso_n1/NessoPower.cpp
+@@ -0,0 +1,86 @@
++#include "NessoPower.h"
++#include <Wire.h>
++
++namespace
++{
++constexpr uint8_t gaugeAddress = 0x55;
++constexpr uint8_t gaugeVoltageRegister = 0x08;
++constexpr uint8_t gaugeChargePercentRegister = 0x2C;
++constexpr uint16_t minBatteryVoltageMv = 2000;
++constexpr uint16_t maxBatteryVoltageMv = 5000;
++
++constexpr uint8_t chargerAddress = 0x49;
++constexpr uint8_t chargerStatusRegister = 0x08;
++constexpr uint8_t chargerPowerGood = 1 << 1;
++constexpr uint8_t chargerChargeStateShift = 3;
++constexpr uint8_t chargerChargeStateMask = 0x03;
++constexpr uint8_t chargerPreCharge = 1;
++constexpr uint8_t chargerFastCharge = 2;
++
++constexpr uint8_t vinExpanderAddress = 0x44;
++constexpr uint8_t expanderInputRegister = 0x0F;
++constexpr uint8_t vinDetectPinMask = 1 << 5;
++
++// The byte written in each transaction only selects a register. The fuel gauge
++// stays sealed and keeps its programmed profile and learned capacity.
++bool readRegister(uint8_t address, uint8_t reg, uint8_t *data, size_t length)
++{
++    Wire.beginTransmission(address);
++    Wire.write(reg);
++    if (Wire.endTransmission(false) != 0 || Wire.requestFrom(address, length) != length) {
++        return false;
++    }
++    for (size_t i = 0; i < length; ++i) {
++        int value = Wire.read();
++        if (value < 0) {
++            return false;
++        }
++        data[i] = static_cast<uint8_t>(value);
++    }
++    return true;
++}
++
++bool readGaugeWord(uint8_t reg, uint16_t &value)
++{
++    uint8_t data[2];
++    if (!readRegister(gaugeAddress, reg, data, sizeof(data))) {
++        return false;
++    }
++    value = data[0] | (static_cast<uint16_t>(data[1]) << 8);
++    return true;
++}
++} // namespace
++
++NessoPowerSample readNessoPower()
++{
++    NessoPowerSample sample;
++
++    uint8_t vin;
++    if (readRegister(vinExpanderAddress, expanderInputRegister, &vin, sizeof(vin))) {
++        // The board's VIN_DETECT signal is active low.
++        sample.externalPower = (vin & vinDetectPinMask) == 0;
++    }
++
++    uint8_t chargerStatus;
++    if (readRegister(chargerAddress, chargerStatusRegister, &chargerStatus, sizeof(chargerStatus))) {
++        if (!sample.externalPower.has_value()) {
++            sample.externalPower = (chargerStatus & chargerPowerGood) != 0;
++        }
++        const uint8_t chargeState = (chargerStatus >> chargerChargeStateShift) & chargerChargeStateMask;
++        sample.charging = chargeState == chargerPreCharge || chargeState == chargerFastCharge;
++    }
++
++    uint16_t voltage;
++    if (readGaugeWord(gaugeVoltageRegister, voltage)) {
++        if (voltage == 0) {
++            sample.batteryVoltageMv = 0;
++        } else if (voltage >= minBatteryVoltageMv && voltage <= maxBatteryVoltageMv) {
++            sample.batteryVoltageMv = voltage;
++            uint16_t percent;
++            if (readGaugeWord(gaugeChargePercentRegister, percent) && percent <= 100) {
++                sample.batteryPercent = percent;
++            }
++        }
++    }
++    return sample;
++}
+diff --git a/variants/esp32c6/arduino_nesso_n1/NessoPower.h b/variants/esp32c6/arduino_nesso_n1/NessoPower.h
+new file mode 100644
+index 0000000..d550ae1
+--- /dev/null
++++ b/variants/esp32c6/arduino_nesso_n1/NessoPower.h
+@@ -0,0 +1,12 @@
++#pragma once
++
++#include <optional>
++
++struct NessoPowerSample {
++    std::optional<bool> externalPower;
++    std::optional<bool> charging;
++    int batteryVoltageMv = -1;
++    int batteryPercent = -1;
++};
++
++NessoPowerSample readNessoPower();
 diff --git a/variants/esp32c6/arduino_nesso_n1/README.md b/variants/esp32c6/arduino_nesso_n1/README.md
 new file mode 100644
 index 0000000..372fa4b
@@ -1531,10 +1775,10 @@ index 0000000..9cb5289
 +
 diff --git a/variants/esp32c6/arduino_nesso_n1/platformio.ini b/variants/esp32c6/arduino_nesso_n1/platformio.ini
 new file mode 100644
-index 0000000..3d677ed
+index 0000000..b585060
 --- /dev/null
 +++ b/variants/esp32c6/arduino_nesso_n1/platformio.ini
-@@ -0,0 +1,38 @@
+@@ -0,0 +1,37 @@
 +[env:arduino-nesso-n1]
 +extends = esp32c6_base
 +board = esp32-c6-devkitc-1
@@ -1548,7 +1792,6 @@ index 0000000..3d677ed
 +lib_deps =
 +  ${esp32c6_base.lib_deps}
 +  lovyan03/LovyanGFX@^1.2.0
-+  https://github.com/mverch67/BQ27220/archive/07d92be846abd8a0258a50c23198dac0858b22ed.zip
 +build_flags = 
 +  ${esp32c6_base.build_flags}
 +  -D PRIVATE_HW
@@ -1719,10 +1962,10 @@ index 0000000..7d44c24
 +}
 diff --git a/variants/esp32c6/arduino_nesso_n1/variant.h b/variants/esp32c6/arduino_nesso_n1/variant.h
 new file mode 100644
-index 0000000..3587179
+index 0000000..e588994
 --- /dev/null
 +++ b/variants/esp32c6/arduino_nesso_n1/variant.h
-@@ -0,0 +1,90 @@
+@@ -0,0 +1,87 @@
 +void c6l_init();
 +void gpio_ext_set(uint8_t address, uint8_t pin, bool value);
 +uint8_t gpio_ext_get(uint8_t address, uint8_t pin);
@@ -1759,11 +2002,8 @@ index 0000000..3587179
 +// #define HAS_PPM 1
 +// #define XPOWERS_CHIP_BQ25896
 +
-+// battery quality management BQ27220
++// Onboard BQ27220 fuel gauge is read by NessoPower.cpp.
 +#define HAS_BQ27220 1
-+#define BQ27220_I2C_SDA I2C_SDA
-+#define BQ27220_I2C_SCL I2C_SCL
-+#define BQ27220_DESIGN_CAPACITY 250
 +
 +// WaveShare Core1262-868M OK
 +// https://www.waveshare.com/wiki/Core1262-868M

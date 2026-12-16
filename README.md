@@ -52,8 +52,8 @@ and reported as more stable on both Android and iOS.
 | ST7789 TFT display | Working | Landscape, 240×135 |
 | Touchscreen (FT5x06, `0x38`) | Working | Polled; shares IRQ line with the system |
 | Buttons (PI4IO I2C expanders) | Working | KEY1 / KEY2 |
-| Battery gauge (BQ27220) | Working | |
-| Charger init (AW32001E) | Working | Init only |
+| Battery gauge (BQ27220) | Working | Read-only voltage and charge percentage |
+| Charger (AW32001E) | Working | Initialization and charge status |
 | QMP6988 pressure/temperature | Experimental | via Grove/I2C |
 | M5Stack CardKB | Working | existing I2C keyboard path |
 | Bluetooth (BLE) | Working (beta) | 2M PHY + DLE; stable in testing, see above |
@@ -184,6 +184,13 @@ if a key is already present as `# CONFIG_... is not set`, change it to `=y`
 The board uses an ST7789 panel driven through LovyanGFX in landscape
 orientation (`TFT_HEIGHT 240`, `TFT_WIDTH 135`, offsets `X -52`, `Y 40`,
 `TFT_OFFSET_ROTATION 2`).
+
+### Battery and input power
+
+The BQ27220 supplies voltage and state of charge without reprogramming the gauge.
+If only the percentage read fails, Meshtastic estimates charge from the measured
+voltage. The power thread retries gauge reads on its normal polling interval and
+continues checking external power and the AW32001E charging state independently.
 
 ### I2C addresses
 

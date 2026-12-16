@@ -34,11 +34,8 @@ uint8_t gpio_ext_get(uint8_t address, uint8_t pin);
 // #define HAS_PPM 1
 // #define XPOWERS_CHIP_BQ25896
 
-// battery quality management BQ27220
+// Onboard BQ27220 fuel gauge is read by NessoPower.cpp.
 #define HAS_BQ27220 1
-#define BQ27220_I2C_SDA I2C_SDA
-#define BQ27220_I2C_SCL I2C_SCL
-#define BQ27220_DESIGN_CAPACITY 250
 
 // WaveShare Core1262-868M OK
 // https://www.waveshare.com/wiki/Core1262-868M
