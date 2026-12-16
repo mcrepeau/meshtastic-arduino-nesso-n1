@@ -1,5 +1,5 @@
 diff --git a/src/Power.cpp b/src/Power.cpp
-index 1439869..d0e45d7 100644
+index 1439869..a67269c 100644
 --- a/src/Power.cpp
 +++ b/src/Power.cpp
 @@ -982,6 +982,10 @@ bool Power::setup()
@@ -21,7 +21,7 @@ index 1439869..d0e45d7 100644
      ESP.restart();
  #elif defined(ARCH_NRF52)
      nrf52FlashQuiesce();
-@@ -2180,6 +2185,65 @@ bool Power::lipoChargerInit()
+@@ -2180,6 +2185,66 @@ bool Power::lipoChargerInit()
  void Power::lipoChargerRetry() {}
  #endif
  
@@ -64,8 +64,9 @@ index 1439869..d0e45d7 100644
 +    virtual bool isBatteryConnect() override { return bq && bq->getVoltage() > 0; }
 +    virtual bool isVbusIn() override
 +    {
-+        // VIN_DETECT: P5 of the second PI4IO expander (0x44), asserted when USB power is present
-+        return gpio_ext_get(0x44, 5) != 0;
++        // USB_VIN_DETECT: P5 of the second PI4IO expander (0x44). Active LOW when USB power
++        // is present; the input has no pull configured and floats high on battery.
++        return gpio_ext_get(0x44, 5) == 0;
 +    }
 +    virtual bool isCharging() override { return isVbusIn() && isBatteryConnect(); }
 +};
