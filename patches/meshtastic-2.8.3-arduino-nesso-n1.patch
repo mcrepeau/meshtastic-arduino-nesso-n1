@@ -1,8 +1,8 @@
 diff --git a/src/Power.cpp b/src/Power.cpp
-index 1439869..14625df 100644
+index b71e579..6578d82 100644
 --- a/src/Power.cpp
 +++ b/src/Power.cpp
-@@ -272,7 +272,9 @@ RAK9154Sensor rak9154Sensor;
+@@ -279,7 +279,9 @@ RAK9154Sensor rak9154Sensor;
  XPowersPPM *PPM = NULL;
  #endif
  
@@ -13,7 +13,7 @@ index 1439869..14625df 100644
  #include "bq27220.h"
  #endif
  
-@@ -966,6 +968,10 @@ bool Power::setup()
+@@ -990,6 +992,10 @@ bool Power::setup()
      // those still come from the platform ADC via analogInit() below.
      initSGM41562(SGM41562_WIRE);
  #endif
@@ -24,7 +24,7 @@ index 1439869..14625df 100644
      bool found = false;
      if (axpChipInit()) {
          found = true;
-@@ -990,6 +996,7 @@ bool Power::setup()
+@@ -1016,6 +1022,7 @@ bool Power::setup()
          found = true;
  #endif
      }
@@ -32,7 +32,7 @@ index 1439869..14625df 100644
      attachPowerInterrupts();
      enabled = found;
      low_voltage_counter = 0;
-@@ -1033,6 +1040,7 @@ void Power::reboot()
+@@ -1059,6 +1066,7 @@ void Power::reboot()
      waypointStore.saveToFlash();
  #endif
  #if defined(ARCH_ESP32)
@@ -40,7 +40,7 @@ index 1439869..14625df 100644
      ESP.restart();
  #elif defined(ARCH_NRF52)
      nrf52FlashQuiesce();
-@@ -1147,6 +1155,22 @@ void Power::readPowerStatus()
+@@ -1182,6 +1190,22 @@ void Power::readPowerStatus()
                                            // code doesn't run every time
      OptionalBool isChargingNow = OptUnknown;
  
@@ -63,7 +63,7 @@ index 1439869..14625df 100644
      if (batteryLevel) {
          hasBattery = batteryLevel->isBatteryConnect() ? OptTrue : OptFalse;
  #ifndef NRF_APM
-@@ -1155,20 +1179,17 @@ void Power::readPowerStatus()
+@@ -1190,20 +1214,17 @@ void Power::readPowerStatus()
  #endif
          if (hasBattery) {
              batteryVoltageMv = batteryLevel->getBattVoltage();
@@ -93,7 +93,7 @@ index 1439869..14625df 100644
  
  // FIXME: IMO we shouldn't be littering our code with all these ifdefs.  Way
  // better instead to make a Nrf52IsUsbPowered subclass (which shares a
-@@ -1267,17 +1288,27 @@ void Power::readPowerStatus()
+@@ -1302,17 +1323,27 @@ void Power::readPowerStatus()
      // is 2.0 to 2.5V, current OCV min is set to 3100 that is large enough.
      //
  
@@ -133,10 +133,10 @@ index 1439869..14625df 100644
  }
  
 diff --git a/src/PowerFSM.cpp b/src/PowerFSM.cpp
-index b454b71..85e0c10 100644
+index 3ba24b2..c9bd5e2 100644
 --- a/src/PowerFSM.cpp
 +++ b/src/PowerFSM.cpp
-@@ -56,7 +56,11 @@ static bool isPowered()
+@@ -62,7 +62,11 @@ static bool isPowered()
          3) On some boards we don't have the power management chip (like AXPxxxx) so we use EXT_PWR_DETECT GPIO pin to detect
         external power source (see `isVbusIn()` in `Power.cpp`)
      */
@@ -149,10 +149,10 @@ index b454b71..85e0c10 100644
  
  #if defined(T5_S3_EPAPER_PRO)
 diff --git a/src/configuration.h b/src/configuration.h
-index 6d5587d..e647566 100644
+index e0ec73f..833509f 100644
 --- a/src/configuration.h
 +++ b/src/configuration.h
-@@ -286,6 +286,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
+@@ -298,6 +298,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
  #define MMC5983MA_ADDR 0x30
  #define QMC6309_ADDR 0x7C
  #define SHTC3_ADDR 0x70
@@ -162,22 +162,22 @@ index 6d5587d..e647566 100644
  #define LPS22HB_ADDR_ALT 0x5D
  #define SFA30_ADDR 0x5D
 diff --git a/src/detect/ScanI2C.h b/src/detect/ScanI2C.h
-index be42b16..7cc3f8a 100644
+index f5c0f66..d8bbad3 100644
 --- a/src/detect/ScanI2C.h
 +++ b/src/detect/ScanI2C.h
-@@ -115,6 +115,7 @@ class ScanI2C
-         LP5814,
-         ES8311,
-         ES7243E,
+@@ -119,6 +119,7 @@ class ScanI2C
+         BMM350,
+         LSM6DSOX,
+         CW2217,
 +        QMP6988,
      } DeviceType;
  
      // typedef uint8_t DeviceAddress;
 diff --git a/src/detect/ScanI2CTwoWire.cpp b/src/detect/ScanI2CTwoWire.cpp
-index 2277260..1bb8764 100644
+index 00c9feb..5186476 100644
 --- a/src/detect/ScanI2CTwoWire.cpp
 +++ b/src/detect/ScanI2CTwoWire.cpp
-@@ -200,6 +200,8 @@ bool probeHM330x(TwoWire *i2cBus, uint8_t address)
+@@ -218,6 +218,8 @@ bool probeHM330x(TwoWire *i2cBus, uint8_t address)
  #endif
  
  #if HAS_TELEMETRY && !MESHTASTIC_EXCLUDE_ENVIRONMENTAL_SENSOR
@@ -186,7 +186,7 @@ index 2277260..1bb8764 100644
  static uint8_t crcSHT2X(const uint8_t *data, uint8_t len)
  {
      uint8_t crc = 0;
-@@ -253,6 +255,19 @@ bool detectSHT21SerialNumber(TwoWire *i2cBus, uint8_t address)
+@@ -271,6 +273,19 @@ bool detectSHT21SerialNumber(TwoWire *i2cBus, uint8_t address)
             crcSHT2X(&serialA[4], 1) == serialA[5] && crcSHT2X(&serialA[6], 1) == serialA[7] &&
             crcSHT2X(&serialB[0], 2) == serialB[2] && crcSHT2X(&serialB[3], 2) == serialB[5];
  }
@@ -206,24 +206,30 @@ index 2277260..1bb8764 100644
  #endif
  
  // Everest Semiconductor ES7210 4-channel audio ADC, as found on the T-Deck. Its AD1/AD0 straps
-@@ -542,11 +557,15 @@ void ScanI2CTwoWire::scanPort(I2CPort port, uint8_t *address, uint8_t asize)
+@@ -586,6 +601,9 @@ void ScanI2CTwoWire::scanPort(I2CPort port, uint8_t *address, uint8_t asize)
                  break;
  #ifndef HAS_NCP5623
-             case AHT10_ADDR:
+             case AHT10_ADDR: { // same as FocalTech FT6x06/FT6x36 touch controllers
 +#if defined(ARDUINO_NESSO_N1) && defined(TOUCH_SLAVE_ADDRESS) && TOUCH_SLAVE_ADDRESS == AHT10_ADDR
 +                LOG_DEBUG("Ignore address 0x%x as AHT10 because it is the Nesso touchscreen", (uint8_t)addr.address);
 +#else
+                 // An AHT has no register map and answers every read with its status byte, so FocalTech ID registers
+                 // (vendor 0xA8, chip 0xA3) that read back different values can only be a touch controller
+                 uint8_t vendor = 0, chip = 0;
+@@ -597,10 +615,11 @@ void ScanI2CTwoWire::scanPort(I2CPort port, uint8_t *address, uint8_t asize)
+                 }
                  logFoundDevice("AHT10", (uint8_t)addr.address);
                  type = AHT10;
 +#endif
                  break;
+             }
  #endif
 -#if !defined(M5STACK_UNITC6L)
 +#if !defined(M5STACK_UNITC6L) && !defined(ARDUINO_NESSO_N1)
              case INA_ADDR: // same as HM330X, ES7210 and SHT2X
              case INA_ADDR_ALTERNATE:
              case INA_ADDR_WAVESHARE_UPS: {
-@@ -691,8 +710,21 @@ void ScanI2CTwoWire::scanPort(I2CPort port, uint8_t *address, uint8_t asize)
+@@ -750,8 +769,21 @@ void ScanI2CTwoWire::scanPort(I2CPort port, uint8_t *address, uint8_t asize)
                  }
  
                  break;
@@ -248,7 +254,7 @@ index 2277260..1bb8764 100644
                  // get MAX30102 PARTID
                  registerValue = getRegisterValue(ScanI2CTwoWire::RegisterLocation(addr, 0xFF), 1);
 diff --git a/src/graphics/SharedUIDisplay.cpp b/src/graphics/SharedUIDisplay.cpp
-index 0b721bf..d77c313 100644
+index b3deb21..c54cfc1 100644
 --- a/src/graphics/SharedUIDisplay.cpp
 +++ b/src/graphics/SharedUIDisplay.cpp
 @@ -219,12 +219,20 @@ void drawCommonHeader(OLEDDisplay *display, int16_t x, int16_t y, const char *ti
@@ -285,7 +291,7 @@ index 0b721bf..d77c313 100644
          char chargeStr[4];
          snprintf(chargeStr, sizeof(chargeStr), "%d", chargePercent);
 diff --git a/src/graphics/TFTDisplay.cpp b/src/graphics/TFTDisplay.cpp
-index 485acd2..ab44401 100644
+index 943ccbd..4ac32d2 100644
 --- a/src/graphics/TFTDisplay.cpp
 +++ b/src/graphics/TFTDisplay.cpp
 @@ -17,6 +17,10 @@
@@ -299,7 +305,7 @@ index 485acd2..ab44401 100644
  #ifdef TFT_MESH_OVERRIDE
  uint16_t TFT_MESH = TFT_MESH_OVERRIDE;
  #else
-@@ -518,6 +522,10 @@ class LGFX : public lgfx::LGFX_Device
+@@ -538,6 +542,10 @@ class LGFX : public lgfx::LGFX_Device
              cfg.pin_int = SCREEN_TOUCH_INT;
  #ifdef SCREEN_TOUCH_RST
              cfg.pin_rst = SCREEN_TOUCH_RST;
@@ -310,7 +316,7 @@ index 485acd2..ab44401 100644
  #endif
              cfg.bus_shared = true;
              cfg.offset_rotation = TFT_OFFSET_ROTATION;
-@@ -527,11 +535,22 @@ class LGFX : public lgfx::LGFX_Device
+@@ -547,11 +555,22 @@ class LGFX : public lgfx::LGFX_Device
              cfg.i2c_port = TOUCH_I2C_PORT;
              cfg.i2c_addr = TOUCH_SLAVE_ADDRESS;
  #ifdef SCREEN_TOUCH_USE_I2C1
@@ -332,10 +338,10 @@ index 485acd2..ab44401 100644
 +#endif
  #endif
              // cfg.freq = 400000;
+ #if defined(MAKERFABS_NOMAD_TERMINAL)
+@@ -575,9 +594,12 @@ static LGFX *tft = nullptr;
  
-@@ -548,9 +567,12 @@ static LGFX *tft = nullptr;
- 
- #elif defined(ST7789_CS)
+ #elif defined(ST7789_CS) || defined(ST7789P3_PANEL)
  #include <LovyanGFX.hpp> // Graphics and font library for ST7735 driver chip
 +#if defined(HELTEC_V4_TFT) || defined(HELTEC_V4_R8_TFT) || defined(ARDUINO_NESSO_N1)
 +#include <Wire.h>
@@ -347,7 +353,7 @@ index 485acd2..ab44401 100644
  namespace lgfx
  {
  inline namespace v1
-@@ -603,13 +625,120 @@ class TOUCH_CHSC6X : public ITouch
+@@ -630,6 +652,111 @@ class TOUCH_CHSC6X : public ITouch
  } // namespace v1
  } // namespace lgfx
  #endif
@@ -458,7 +464,8 @@ index 485acd2..ab44401 100644
 +#endif
  class LGFX : public lgfx::LGFX_Device
  {
-     lgfx::Panel_ST7789 _panel_instance;
+ #if defined(ST7789P3_PANEL)
+@@ -640,7 +767,9 @@ class LGFX : public lgfx::LGFX_Device
      lgfx::Bus_SPI _bus_instance;
      lgfx::Light_PWM _light_instance;
  #if HAS_TOUCHSCREEN
@@ -469,7 +476,7 @@ index 485acd2..ab44401 100644
      lgfx::Touch_FT5x06 _touch_instance;
  #elif defined(HELTEC_V4_TFT) || defined(HELTEC_V4_R8_TFT)
      lgfx::TOUCH_CHSC6X _touch_instance;
-@@ -683,8 +812,8 @@ class LGFX : public lgfx::LGFX_Device
+@@ -714,8 +843,8 @@ class LGFX : public lgfx::LGFX_Device
              cfg.invert = true;       // Set to true if the light/darkness of the panel is reversed
              cfg.rgb_order = false;   // Set to true if the panel's red and blue are swapped
              cfg.dlen_16bit =
@@ -480,7 +487,7 @@ index 485acd2..ab44401 100644
              cfg.bus_shared = true; // If the bus is shared with the SD card, set to true (bus control with drawJpgFile etc.)
  #else
              cfg.bus_shared = false;
-@@ -723,6 +852,10 @@ class LGFX : public lgfx::LGFX_Device
+@@ -754,6 +883,10 @@ class LGFX : public lgfx::LGFX_Device
              cfg.pin_int = SCREEN_TOUCH_INT;
  #ifdef SCREEN_TOUCH_RST
              cfg.pin_rst = SCREEN_TOUCH_RST;
@@ -491,7 +498,7 @@ index 485acd2..ab44401 100644
  #endif
              cfg.bus_shared = true;
              cfg.offset_rotation = TFT_OFFSET_ROTATION;
-@@ -732,11 +865,21 @@ class LGFX : public lgfx::LGFX_Device
+@@ -763,11 +896,21 @@ class LGFX : public lgfx::LGFX_Device
              cfg.i2c_port = TOUCH_I2C_PORT;
              cfg.i2c_addr = TOUCH_SLAVE_ADDRESS;
  #ifdef SCREEN_TOUCH_USE_I2C1
@@ -513,7 +520,7 @@ index 485acd2..ab44401 100644
  #endif
              // cfg.freq = 400000;
  
-@@ -1506,6 +1649,8 @@ TFTDisplay::TFTDisplay(uint8_t address, int sda, int scl, OLEDDISPLAY_GEOMETRY g
+@@ -1538,6 +1681,8 @@ TFTDisplay::TFTDisplay(uint8_t address, int sda, int scl, OLEDDISPLAY_GEOMETRY g
              virtPin, p); // We just leave this created object on the heap so it can stay watching virtPin and driving en_gpio
          p = virtPin;
      }
@@ -523,10 +530,10 @@ index 485acd2..ab44401 100644
      GpioPin *p = new GpioVirtPin(); // Just simulate a pin
  #endif
 diff --git a/src/graphics/draw/MenuHandler.cpp b/src/graphics/draw/MenuHandler.cpp
-index 0876f39..0e60ba5 100644
+index 20ff644..9d466ff 100644
 --- a/src/graphics/draw/MenuHandler.cpp
 +++ b/src/graphics/draw/MenuHandler.cpp
-@@ -48,6 +48,8 @@
+@@ -52,6 +52,8 @@
  #include <functional>
  #include <utility>
  
@@ -535,11 +542,11 @@ index 0876f39..0e60ba5 100644
  namespace graphics
  {
  
-@@ -2391,6 +2393,109 @@ void menuHandler::switchToMUIMenu()
+@@ -2506,6 +2508,110 @@ void menuHandler::switchToMUIMenu()
      screen->showOverlayBanner(bannerOptions);
  }
  
-+void menuHandler::TFTColorPickerMenu(OLEDDisplay *display)
++void menuHandler::TFTColorPickerMenu()
 +{
 +    static const ScreenColorOption colorOptions[] = {
 +        {"Back", OptionsAction::Back},
@@ -562,7 +569,7 @@ index 0876f39..0e60ba5 100644
 +    static std::array<const char *, colorCount> colorLabels{};
 +
 +    auto bannerOptions = createStaticBannerOptions(
-+        "Select Screen Color", colorOptions, colorLabels, [display](const ScreenColorOption &option, int) -> void {
++        "Select Screen Color", colorOptions, colorLabels, [](const ScreenColorOption &option, int) -> void {
 +            if (option.action == OptionsAction::Back) {
 +                menuQueue = SystemBaseMenu;
 +                screen->runNow();
@@ -586,6 +593,7 @@ index 0876f39..0e60ba5 100644
 +            uint8_t g = color.g;
 +            uint8_t b = color.b;
 +
++            auto *display = screen->getDisplayDevice();
 +            display->setColor(BLACK);
 +            display->fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
 +            display->setColor(WHITE);
@@ -645,7 +653,7 @@ index 0876f39..0e60ba5 100644
  void menuHandler::rebootMenu()
  {
      static const char *optionsArray[] = {"Back", "Confirm"};
-@@ -2705,14 +2810,11 @@ void menuHandler::wifiToggleMenu()
+@@ -2865,14 +2971,11 @@ void menuHandler::wifiToggleMenu()
      else
          bannerOptions.InitialSelected = 1;
      bannerOptions.bannerCallback = [](int selected) -> void {
@@ -665,7 +673,7 @@ index 0876f39..0e60ba5 100644
              service->reloadConfig(SEGMENT_CONFIG);
              rebootAtMsec = Time::timerEndsAtMillis(DEFAULT_REBOOT_SECONDS * 1000);
          }
-@@ -2722,9 +2824,8 @@ void menuHandler::wifiToggleMenu()
+@@ -2882,9 +2985,8 @@ void menuHandler::wifiToggleMenu()
  
  void menuHandler::screenOptionsMenu()
  {
@@ -677,7 +685,7 @@ index 0876f39..0e60ba5 100644
      bool hasSupportBrightness = false;
  #elif defined(ST7789_CS) || defined(USE_OLED) || defined(USE_SSD1306) || defined(USE_SH1106) || defined(USE_SH1107)
      bool hasSupportBrightness = true;
-@@ -2732,17 +2833,23 @@ void menuHandler::screenOptionsMenu()
+@@ -2892,17 +2994,23 @@ void menuHandler::screenOptionsMenu()
      bool hasSupportBrightness = false;
  #endif
  
@@ -705,7 +713,7 @@ index 0876f39..0e60ba5 100644
      optionsArray[options] = "Frame Visibility";
      optionsEnumArray[options++] = FrameToggles;
  
-@@ -2766,6 +2873,9 @@ void menuHandler::screenOptionsMenu()
+@@ -2926,6 +3034,9 @@ void menuHandler::screenOptionsMenu()
          if (selected == Brightness) {
              menuHandler::menuQueue = menuHandler::BrightnessPicker;
              screen->runNow();
@@ -715,21 +723,21 @@ index 0876f39..0e60ba5 100644
          } else if (selected == FrameToggles) {
              menuHandler::menuQueue = menuHandler::FrameToggles;
              screen->runNow();
-@@ -3228,6 +3338,9 @@ void menuHandler::handleMenuSwitch(OLEDDisplay *display)
+@@ -3400,6 +3511,9 @@ void menuHandler::handleMenuSwitch(OLEDDisplay *display)
      case MuiPicker:
          switchToMUIMenu();
          break;
 +    case TftColorMenuPicker:
-+        TFTColorPickerMenu(display);
++        TFTColorPickerMenu();
 +        break;
      case BrightnessPicker:
          BrightnessPickerMenu();
          break;
 diff --git a/src/graphics/draw/MenuHandler.h b/src/graphics/draw/MenuHandler.h
-index a2cc14e..18b555e 100644
+index 09a1cf1..01ab9ef 100644
 --- a/src/graphics/draw/MenuHandler.h
 +++ b/src/graphics/draw/MenuHandler.h
-@@ -31,6 +31,7 @@ class menuHandler
+@@ -32,6 +32,7 @@ class menuHandler
          ResetNodeDbMenu,
          BuzzerModeMenuPicker,
          MuiPicker,
@@ -737,15 +745,15 @@ index a2cc14e..18b555e 100644
          BrightnessPicker,
          RebootMenu,
          ShutdownMenu,
-@@ -103,6 +104,7 @@ class menuHandler
+@@ -110,6 +111,7 @@ class menuHandler
      static void GPSPositionBroadcastMenu();
      static void BuzzerModeMenu();
      static void switchToMUIMenu();
-+    static void TFTColorPickerMenu(OLEDDisplay *display);
++    static void TFTColorPickerMenu();
      static void nodeListMenu();
+     static void radarBearingsMenu();
      static void resetNodeDBMenu();
-     static void BrightnessPickerMenu();
-@@ -170,10 +172,23 @@ template <typename T> struct MenuOption {
+@@ -179,10 +181,23 @@ template <typename T> struct MenuOption {
      MenuOption(const char *labelIn, OptionsAction actionIn) : label(labelIn), action(actionIn), hasValue(false), value() {}
  };
  
@@ -770,10 +778,10 @@ index a2cc14e..18b555e 100644
  using GPSFormatOption = MenuOption<meshtastic_DeviceUIConfig_GpsCoordinateFormat>;
  using NodeNameOption = MenuOption<bool>;
 diff --git a/src/graphics/draw/UIRenderer.cpp b/src/graphics/draw/UIRenderer.cpp
-index 909eeb4..5b2baf4 100644
+index ed3761f..716c85f 100644
 --- a/src/graphics/draw/UIRenderer.cpp
 +++ b/src/graphics/draw/UIRenderer.cpp
-@@ -2175,7 +2175,11 @@ void UIRenderer::drawNavigationBar(OLEDDisplay *display, OLEDDisplayUiState *sta
+@@ -2228,7 +2228,11 @@ void UIRenderer::drawNavigationBar(OLEDDisplay *display, OLEDDisplayUiState *sta
          char battStr[8];
          int chargePercent = powerStatus->getBatteryChargePercent();
          if (chargePercent == 101) {
@@ -786,10 +794,10 @@ index 909eeb4..5b2baf4 100644
              snprintf(battStr, sizeof(battStr), "%s%d%%", powerStatus->getIsCharging() ? "+" : "", chargePercent);
          }
 diff --git a/src/input/InputBroker.cpp b/src/input/InputBroker.cpp
-index d136716..92e3a97 100644
+index ee0ff3e..b8c3329 100644
 --- a/src/input/InputBroker.cpp
 +++ b/src/input/InputBroker.cpp
-@@ -544,4 +544,8 @@ void InputBroker::Init()
+@@ -546,4 +546,8 @@ void InputBroker::Init()
  #ifdef INPUTBROKER_EXPRESSLRSFIVEWAY_TYPE
      expressLRSFiveWayInput = new ExpressLRSFiveWay();
  #endif
@@ -972,10 +980,10 @@ index 1ad9086..992efd5 100644
  class i2cButtonThread : public Observable<const InputEvent *>, public concurrency::OSThread
  {
 diff --git a/src/main.cpp b/src/main.cpp
-index d9f4818..d151351 100644
+index d5951c1..18313dc 100644
 --- a/src/main.cpp
 +++ b/src/main.cpp
-@@ -613,7 +613,7 @@ void setup()
+@@ -620,7 +620,7 @@ void setup()
  #endif
  #endif
  
@@ -984,25 +992,24 @@ index d9f4818..d151351 100644
      pinMode(LORA_CS, OUTPUT);
      digitalWrite(LORA_CS, 1);
      c6l_init();
-@@ -1359,10 +1359,9 @@ extern meshtastic_DeviceMetadata getDeviceMetadata()
-     // Range test is always excluded as of 2.8
-     deviceMetadata.excluded_modules |= meshtastic_ExcludedModules_RANGETEST_CONFIG;
+@@ -1383,9 +1383,10 @@ extern meshtastic_DeviceMetadata getDeviceMetadata()
  
--// No bluetooth on these targets (yet):
--// Pico W / 2W may get it at some point
--// Portduino and ESP32-C6 are excluded because we don't have a working bluetooth stacks integrated yet.
--#if defined(ARCH_RP2040) || defined(ARCH_PORTDUINO) || defined(ARCH_STM32) || defined(CONFIG_IDF_TARGET_ESP32C6) || !HAS_BLUETOOTH
-+// The Nesso N1 uses NimBLE on ESP32-C6 and supports Bluetooth configuration.
-+#if !HAS_BLUETOOTH || defined(ARCH_RP2040) || defined(ARCH_PORTDUINO) || defined(ARCH_STM32) || \
+ // No bluetooth on these targets (yet):
+ // Pico W / 2W may get it at some point
+-// ESP32-C6 is excluded because we don't have a working bluetooth stack integrated yet.
++// The Nesso N1 supports Bluetooth configuration through NimBLE on ESP32-C6.
+ // Portduino only has BLE when built against BlueZ/sdbus-c++, so it falls out via !HAS_BLUETOOTH.
+-#if defined(ARCH_RP2040) || defined(ARCH_STM32) || defined(CONFIG_IDF_TARGET_ESP32C6) || !HAS_BLUETOOTH
++#if defined(ARCH_RP2040) || defined(ARCH_STM32) || !HAS_BLUETOOTH || \
 +    (defined(CONFIG_IDF_TARGET_ESP32C6) && !defined(ARDUINO_NESSO_N1))
      deviceMetadata.excluded_modules |= meshtastic_ExcludedModules_BLUETOOTH_CONFIG;
  #endif
  
 diff --git a/src/main.h b/src/main.h
-index 9d7849c..34a9cc9 100644
+index 09eed79..7c09021 100644
 --- a/src/main.h
 +++ b/src/main.h
-@@ -117,6 +117,8 @@ void nrf52Setup(), esp32Setup(), nrf52Loop(), esp32Loop(), rp2040Setup(), rp2040
+@@ -123,6 +123,8 @@ void nrf52Setup(), esp32Setup(), nrf52Loop(), esp32Loop(), rp2040Setup(), rp2040
      nrf52FlashQuiesce(), stm32wlSetup();
  #ifdef ARCH_ESP32
  void esp32ReleaseBluetoothMemoryIfUnused();
@@ -1011,32 +1018,6 @@ index 9d7849c..34a9cc9 100644
  #endif
  
  meshtastic_DeviceMetadata getDeviceMetadata();
-diff --git a/src/mesh/generated/meshtastic/telemetry.pb.h b/src/mesh/generated/meshtastic/telemetry.pb.h
-index 0f8d9ac..f752104 100644
---- a/src/mesh/generated/meshtastic/telemetry.pb.h
-+++ b/src/mesh/generated/meshtastic/telemetry.pb.h
-@@ -127,7 +127,9 @@ typedef enum _meshtastic_TelemetrySensorType {
-     /* Sensirion SEN6X PM/RHT/VOC/NOx/CO2/HCHO sensor family (SEN62, SEN63C, SEN65, SEN66, SEN68, SEN69C) */
-     meshtastic_TelemetrySensorType_SEN6X = 56,
-     /* AS3935 Franklin lightning sensor */
--    meshtastic_TelemetrySensorType_AS3935 = 57
-+    meshtastic_TelemetrySensorType_AS3935 = 57,
-+    /* QMP6988 high accuracy pressure and temperature sensor */
-+    meshtastic_TelemetrySensorType_QMP6988 = 58
- } meshtastic_TelemetrySensorType;
- 
- /* Struct definitions */
-@@ -646,8 +648,8 @@ extern "C" {
- 
- /* Helper constants for enums */
- #define _meshtastic_TelemetrySensorType_MIN meshtastic_TelemetrySensorType_SENSOR_UNSET
--#define _meshtastic_TelemetrySensorType_MAX meshtastic_TelemetrySensorType_AS3935
--#define _meshtastic_TelemetrySensorType_ARRAYSIZE ((meshtastic_TelemetrySensorType)(meshtastic_TelemetrySensorType_AS3935+1))
-+#define _meshtastic_TelemetrySensorType_MAX meshtastic_TelemetrySensorType_QMP6988
-+#define _meshtastic_TelemetrySensorType_ARRAYSIZE ((meshtastic_TelemetrySensorType)(meshtastic_TelemetrySensorType_QMP6988+1))
- 
- 
- 
 diff --git a/src/mesh/http/ContentHandler.cpp b/src/mesh/http/ContentHandler.cpp
 index 7f9fbc4..74a4b26 100644
 --- a/src/mesh/http/ContentHandler.cpp
@@ -1056,10 +1037,10 @@ index 7f9fbc4..74a4b26 100644
      out += jsonNum(powerStatus->getBatteryVoltageMv());
      out += ",\"has_battery\":";
 diff --git a/src/modules/SerialModule.cpp b/src/modules/SerialModule.cpp
-index 6828a53..65c7eb5 100644
+index ac6a95c..e20fa4f 100644
 --- a/src/modules/SerialModule.cpp
 +++ b/src/modules/SerialModule.cpp
-@@ -97,7 +97,11 @@ SerialModuleRadio *serialModuleRadio;
+@@ -133,7 +133,11 @@ static HostSerialStream serialModulePort;
  #elif SERIAL_PRINT_PORT == 1
  #define SERIAL_PRINT_OBJECT Serial1
  #elif SERIAL_PRINT_PORT == 2
@@ -1088,7 +1069,7 @@ index 1b6b074..dc9c465 100644
      t.variant.device_metrics.has_uptime_seconds = true;
      t.variant.device_metrics.air_util_tx = airTime->utilizationTXPercent();
 diff --git a/src/modules/Telemetry/EnvironmentTelemetry.cpp b/src/modules/Telemetry/EnvironmentTelemetry.cpp
-index 50f00ea..b799833 100644
+index 10c5862..b8b8a77 100644
 --- a/src/modules/Telemetry/EnvironmentTelemetry.cpp
 +++ b/src/modules/Telemetry/EnvironmentTelemetry.cpp
 @@ -63,6 +63,8 @@ extern void drawCommonHeader(OLEDDisplay *display, int16_t x, int16_t y, const c
@@ -1100,7 +1081,7 @@ index 50f00ea..b799833 100644
  #if __has_include(<Adafruit_MCP9808.h>)
  #include "Sensor/MCP9808Sensor.h"
  #endif
-@@ -324,6 +326,7 @@ void EnvironmentTelemetryModule::i2cScanFinished(ScanI2C *i2cScanner)
+@@ -355,6 +357,7 @@ void EnvironmentTelemetryModule::i2cScanFinished(ScanI2C *i2cScanner)
  #if __has_include(<Adafruit_DPS310.h>)
      addSensor<DPS310Sensor>(i2cScanner, ScanI2C::DeviceType::DPS310);
  #endif
@@ -1110,10 +1091,10 @@ index 50f00ea..b799833 100644
  #endif
 diff --git a/src/modules/Telemetry/Sensor/QMP6988Sensor.cpp b/src/modules/Telemetry/Sensor/QMP6988Sensor.cpp
 new file mode 100644
-index 0000000..05d9af6
+index 0000000..ec24632
 --- /dev/null
 +++ b/src/modules/Telemetry/Sensor/QMP6988Sensor.cpp
-@@ -0,0 +1,294 @@
+@@ -0,0 +1,288 @@
 +#include "configuration.h"
 +
 +#if !MESHTASTIC_EXCLUDE_ENVIRONMENTAL_SENSOR
@@ -1144,14 +1125,15 @@ index 0000000..05d9af6
 +
 +} // namespace
 +
-+QMP6988Sensor::QMP6988Sensor() : TelemetrySensor(meshtastic_TelemetrySensorType_QMP6988, "QMP6988") {}
++// The I2C scanner registers this sensor directly under its device type.
++QMP6988Sensor::QMP6988Sensor() : TelemetrySensor(meshtastic_TelemetrySensorType_SENSOR_UNSET, "QMP6988") {}
 +
 +bool QMP6988Sensor::writeByte(uint8_t reg, uint8_t value)
 +{
-+    bus->beginTransmission(address);
-+    bus->write(reg);
-+    bus->write(value);
-+    return bus->endTransmission() == 0;
++    _bus->beginTransmission(_address);
++    _bus->write(reg);
++    _bus->write(value);
++    return _bus->endTransmission() == 0;
 +}
 +
 +bool QMP6988Sensor::readByte(uint8_t reg, uint8_t &value)
@@ -1164,21 +1146,21 @@ index 0000000..05d9af6
 +
 +bool QMP6988Sensor::readBytes(uint8_t reg, uint8_t *buffer, uint8_t length)
 +{
-+    bus->beginTransmission(address);
-+    bus->write(reg);
-+    if (bus->endTransmission() != 0) {
++    _bus->beginTransmission(_address);
++    _bus->write(reg);
++    if (_bus->endTransmission() != 0) {
 +        return false;
 +    }
 +
-+    if (bus->requestFrom((int)address, (int)length) != length) {
++    if (_bus->requestFrom((int)_address, (int)length) != length) {
 +        return false;
 +    }
 +
 +    for (uint8_t i = 0; i < length; ++i) {
-+        if (!bus->available()) {
++        if (!_bus->available()) {
 +            return false;
 +        }
-+        buffer[i] = bus->read();
++        buffer[i] = _bus->read();
 +    }
 +
 +    return true;
@@ -1347,31 +1329,23 @@ index 0000000..05d9af6
 +{
 +    LOG_INFO("Init sensor: %s", sensorName);
 +
-+    this->bus = bus;
-+    address = dev->address.address;
++    _bus = bus;
++    _address = dev->address.address;
++    _port = dev->address.port;
 +
 +    uint8_t chipId = 0;
 +    if (!readByte(QMP6988_CHIP_ID_REG, chipId) || chipId != QMP6988_CHIP_ID) {
-+        LOG_ERROR("%s: chip id mismatch at 0x%x", sensorName, address);
-+        initI2CSensor();
-+        return status;
++        LOG_ERROR("%s: chip id mismatch at 0x%x", sensorName, _address);
++        return false;
 +    }
 +
 +    if (!reset()) {
-+        LOG_DEBUG("%s: reset failed at 0x%x, continuing without reset", sensorName, address);
++        LOG_DEBUG("%s: reset failed at 0x%x, continuing without reset", sensorName, _address);
 +    }
 +
 +    if (!readCalibrationData()) {
-+        LOG_ERROR("%s: calibration read failed at 0x%x", sensorName, address);
-+        initI2CSensor();
-+        return status;
-+    }
-+
-+    status = true;
-+    if (!status) {
-+        LOG_ERROR("%s: init failed at 0x%x", sensorName, address);
-+        initI2CSensor();
-+        return status;
++        LOG_ERROR("%s: calibration read failed at 0x%x", sensorName, _address);
++        return false;
 +    }
 +
 +    setPowerMode(QMP6988_MODE_NORMAL);
@@ -1379,8 +1353,9 @@ index 0000000..05d9af6
 +    setOversamplingPressure(QMP6988_OVERSAMPLING_8X);
 +    setOversamplingTemperature(QMP6988_OVERSAMPLING_1X);
 +
-+    initI2CSensor();
-+    return status;
++    status = true;
++    initialized = true;
++    return true;
 +}
 +
 +bool QMP6988Sensor::getMetrics(meshtastic_Telemetry *measurement)
@@ -1410,10 +1385,10 @@ index 0000000..05d9af6
 +#endif
 diff --git a/src/modules/Telemetry/Sensor/QMP6988Sensor.h b/src/modules/Telemetry/Sensor/QMP6988Sensor.h
 new file mode 100644
-index 0000000..11ad818
+index 0000000..311e6cd
 --- /dev/null
 +++ b/src/modules/Telemetry/Sensor/QMP6988Sensor.h
-@@ -0,0 +1,67 @@
+@@ -0,0 +1,65 @@
 +#include "configuration.h"
 +
 +#if !MESHTASTIC_EXCLUDE_ENVIRONMENTAL_SENSOR
@@ -1474,18 +1449,16 @@ index 0000000..11ad818
 +    int32_t convertPressure(int32_t rawPressure, int16_t compensatedTemperature) const;
 +    bool readRawMeasurement(int32_t &rawPressure, int32_t &rawTemperature);
 +
-+    TwoWire *bus{};
-+    uint8_t address{};
 +    CalibrationData calibration{};
 +    IntegerCalibrationData integerCalibration{};
 +};
 +
 +#endif
 diff --git a/src/nimble/NimbleBluetooth.cpp b/src/nimble/NimbleBluetooth.cpp
-index e01c32c..753b806 100644
+index b5a3376..a2e926d 100644
 --- a/src/nimble/NimbleBluetooth.cpp
 +++ b/src/nimble/NimbleBluetooth.cpp
-@@ -753,11 +753,18 @@ class NimbleBluetoothServerCallback : public BLEServerCallbacks
+@@ -767,11 +767,18 @@ class NimbleBluetoothServerCallback : public BLEServerCallbacks
  
          const uint16_t connHandle = desc->conn_handle;
  
@@ -1509,7 +1482,7 @@ index e01c32c..753b806 100644
          int dataLenResult = ble_gap_set_data_len(connHandle, kPreferredBleTxOctets, kPreferredBleTxTimeUs);
          if (dataLenResult == 0) {
              LOG_INFO("BLE conn %u requested data length %u bytes", connHandle, kPreferredBleTxOctets);
-@@ -1083,4 +1090,24 @@ void NimbleBluetooth::sendLog(const uint8_t *logMessage, size_t length)
+@@ -1102,4 +1109,24 @@ void NimbleBluetooth::sendLog(const uint8_t *logMessage, size_t length)
      logRadioCharacteristic->setValue(logMessage, length);
      logRadioCharacteristic->notify();
  }
@@ -1547,10 +1520,10 @@ index dad0a8c..055d4ae 100644
  
    private:
 diff --git a/src/platform/esp32/main-esp32.cpp b/src/platform/esp32/main-esp32.cpp
-index 1cc1a1c..c320f6e 100644
+index bd6f5b5..e1c89bb 100644
 --- a/src/platform/esp32/main-esp32.cpp
 +++ b/src/platform/esp32/main-esp32.cpp
-@@ -45,7 +45,10 @@ static bool bluetoothMemoryReleaseWarned;
+@@ -74,7 +74,10 @@ static bool bluetoothMemoryReleaseWarned;
  #if !defined(CONFIG_IDF_TARGET_ESP32S2) && !MESHTASTIC_EXCLUDE_BLUETOOTH
  static bool isNetworkConfiguredToDisableBluetooth()
  {
@@ -1562,7 +1535,7 @@ index 1cc1a1c..c320f6e 100644
      return isWifiAvailable();
  #elif defined(USE_WS5500) || defined(USE_CH390D)
      return config.network.wifi_enabled;
-@@ -73,8 +76,7 @@ static bool shouldReleaseBluetoothMemory()
+@@ -102,8 +105,7 @@ static bool shouldReleaseBluetoothMemory()
          return false;
      }
  
@@ -1572,7 +1545,7 @@ index 1cc1a1c..c320f6e 100644
      if (isNetworkConfiguredToDisableBluetooth()) {
          return true;
      }
-@@ -102,13 +104,11 @@ void setBluetoothEnable(bool enable)
+@@ -131,13 +133,11 @@ void setBluetoothEnable(bool enable)
      }
  
  #if defined(USE_WS5500) || defined(USE_CH390D)
@@ -1589,7 +1562,7 @@ index 1cc1a1c..c320f6e 100644
          if (!nimbleBluetooth) {
              nimbleBluetooth = new NimbleBluetooth();
          }
-@@ -121,9 +121,16 @@ void setBluetoothEnable(bool enable)
+@@ -150,9 +150,16 @@ void setBluetoothEnable(bool enable)
          // For deep-sleep, shutdown hardware with nimbleBluetooth->deinit(). Requires reboot to reverse
      }
  }
@@ -1751,7 +1724,7 @@ index 0000000..d550ae1
 +NessoPowerSample readNessoPower();
 diff --git a/variants/esp32c6/arduino_nesso_n1/README.md b/variants/esp32c6/arduino_nesso_n1/README.md
 new file mode 100644
-index 0000000..372fa4b
+index 0000000..17f58ba
 --- /dev/null
 +++ b/variants/esp32c6/arduino_nesso_n1/README.md
 @@ -0,0 +1,76 @@
@@ -1813,9 +1786,9 @@ index 0000000..372fa4b
 +
 +## LoRa notes
 +
-+For JP region testing, the board has been validated with the app's LoRa
-+frequency slot set explicitly. A mismatch between the configured slot and the
-+other mesh nodes can look like successful local TX with no network join.
++The board has been validated with the app's LoRa frequency slot set explicitly.
++A mismatch between the configured slot and the other mesh nodes can look like
++successful local TX with no network join.
 +
 +## Environmental sensor notes
 +
@@ -1833,10 +1806,10 @@ index 0000000..372fa4b
 +`0x44` address conflict.
 diff --git a/variants/esp32c6/arduino_nesso_n1/pins_arduino.h b/variants/esp32c6/arduino_nesso_n1/pins_arduino.h
 new file mode 100644
-index 0000000..9cb5289
+index 0000000..34836ff
 --- /dev/null
 +++ b/variants/esp32c6/arduino_nesso_n1/pins_arduino.h
-@@ -0,0 +1,22 @@
+@@ -0,0 +1,21 @@
 +#ifndef Pins_Arduino_h
 +#define Pins_Arduino_h
 +
@@ -1858,10 +1831,9 @@ index 0000000..9cb5289
 +static const uint8_t SS = 23;
 +
 +#endif /* Pins_Arduino_h */
-+
 diff --git a/variants/esp32c6/arduino_nesso_n1/platformio.ini b/variants/esp32c6/arduino_nesso_n1/platformio.ini
 new file mode 100644
-index 0000000..b585060
+index 0000000..9431cb4
 --- /dev/null
 +++ b/variants/esp32c6/arduino_nesso_n1/platformio.ini
 @@ -0,0 +1,37 @@
@@ -1878,7 +1850,7 @@ index 0000000..b585060
 +lib_deps =
 +  ${esp32c6_base.lib_deps}
 +  lovyan03/LovyanGFX@^1.2.0
-+build_flags = 
++build_flags =
 +  ${esp32c6_base.build_flags}
 +  -D PRIVATE_HW
 +  -D ARDUINO_NESSO_N1
@@ -1900,7 +1872,7 @@ index 0000000..b585060
 +monitor_speed=115200
 +lib_ignore =
 +  libpax
-+build_src_filter = 
++build_src_filter =
 + ${esp32c6_base.build_src_filter} +<../variants/esp32c6/arduino_nesso_n1>
 diff --git a/variants/esp32c6/arduino_nesso_n1/variant.cpp b/variants/esp32c6/arduino_nesso_n1/variant.cpp
 new file mode 100644
@@ -2048,10 +2020,14 @@ index 0000000..7d44c24
 +}
 diff --git a/variants/esp32c6/arduino_nesso_n1/variant.h b/variants/esp32c6/arduino_nesso_n1/variant.h
 new file mode 100644
-index 0000000..e588994
+index 0000000..7282026
 --- /dev/null
 +++ b/variants/esp32c6/arduino_nesso_n1/variant.h
 @@ -0,0 +1,87 @@
++#pragma once
++
++#include <stdint.h>
++
 +void c6l_init();
 +void gpio_ext_set(uint8_t address, uint8_t pin, bool value);
 +uint8_t gpio_ext_get(uint8_t address, uint8_t pin);
@@ -2066,10 +2042,6 @@ index 0000000..e588994
 +#define LCD_CS 17
 +#define LCD_RS 16
 +#define SYS_IRQ 3
-+
-+#define MOSI 21
-+#define MISO 22
-+#define SCK 20
 +
 +#define PIN_BUZZER 11
 +

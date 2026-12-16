@@ -2,7 +2,7 @@ name: Build Nesso N1 firmware
 
 on:
   push:
-    branches: [main]
+    branches: [main, meshstatic-2.8.3]
   pull_request:
   workflow_dispatch:
 
@@ -22,26 +22,20 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Check out Meshtastic v2.8.1
+      - name: Check out Meshtastic v2.8.3
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           repository: meshtastic/firmware
-          ref: 8e6a88d06f44cad26f1e8d7cd402939ccacb9b4c
+          ref: 65961e2cd524f1746e855357c1991a9d3f639892
           path: firmware
           submodules: recursive
           persist-credentials: false
 
-      - name: Apply the port and pin the ESP32 platform
+      - name: Apply the Nesso N1 port
         working-directory: firmware
-        env:
-          ESP32_PLATFORM_REVISION: f89295f6a617a8ec611f4bd4eb2f998799dc5dc8
         run: |
-          git apply --check ../patches/meshtastic-2.8.1-arduino-nesso-n1.patch
-          git apply ../patches/meshtastic-2.8.1-arduino-nesso-n1.patch
-          # Use a fixed snapshot of the platform branch referenced by Meshtastic.
-          sed -i "s|archive/refs/heads/55\.03\.311\.zip|archive/${ESP32_PLATFORM_REVISION}.zip|" \
-            variants/esp32/esp32-common.ini
-          grep -Fq "archive/${ESP32_PLATFORM_REVISION}.zip" variants/esp32/esp32-common.ini
+          git apply --check ../patches/meshtastic-2.8.3-arduino-nesso-n1.patch
+          git apply ../patches/meshtastic-2.8.3-arduino-nesso-n1.patch
 
       - name: Set up Python
         uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
@@ -51,8 +45,8 @@ jobs:
       - name: Install pioarduino
         run: |
           python -m venv "$PLATFORMIO_CORE_DIR/penv"
-          # This core matches the ESP32 platform's SCons 4.8.1 requirement.
-          "$PLATFORMIO_CORE_DIR/penv/bin/python" -m pip install 'pioarduino==6.1.19'
+          # This core matches the upstream ESP32 platform's SCons 4.11.1 requirement.
+          "$PLATFORMIO_CORE_DIR/penv/bin/python" -m pip install 'pioarduino==6.2.1'
 
       - name: Compile firmware and build LittleFS
         working-directory: firmware

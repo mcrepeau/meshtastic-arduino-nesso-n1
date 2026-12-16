@@ -3,10 +3,10 @@
 Community firmware port of [Meshtastic](https://meshtastic.org/) for the
 **Arduino Nesso N1** (ESP32-C6).
 
-> **Status: BETA** — the firmware boots and is used for daily testing. The
-> BLE 0.2 fixes make Bluetooth **noticeably more stable**, including on
-> Android, but the port is still under active testing. Some peripherals are
-> missing or only partially verified (see [Known issues](#known-issues)).
+> **Status: 2.8.3 development build.** This branch tracks Meshtastic
+> `v2.8.3.65961e2` Alpha. Hardware validation of the new base is pending.
+> The [2.8.1 Nesso N1 baseline](../../tree/nesso-v2.8.1.8e6a88d-r1) remains
+> available for comparison.
 >
 > This is an unofficial, community-maintained port. It is **not** affiliated
 > with, sponsored by, or endorsed by Meshtastic or Arduino. Use at your own
@@ -17,16 +17,16 @@ Community firmware port of [Meshtastic](https://meshtastic.org/) for the
 This repository contains the board support needed to build Meshtastic for the
 Arduino Nesso N1, on top of the upstream firmware:
 
-- Upstream base: Meshtastic firmware **v2.8.1** (tag `v2.8.1.8e6a88d`)
+- Upstream base is Meshtastic firmware **v2.8.3** (tag `v2.8.3.65961e2`).
 - Board variant: `arduino-nesso-n1`
 - MCU: **ESP32-C6**, 8 MB flash, Bluetooth (BLE) enabled
 
 The changes are provided as a patch against upstream (`patches/`), plus a copy
 of the board variant sources (`variants/`) for reference.
 
-## What's new in beta (BLE 0.2)
+## Bluetooth changes carried forward from 2.8.1
 
-This is the second public build and focuses on Bluetooth reliability:
+The 2.8.1 beta added three Bluetooth reliability changes:
 
 - **2M PHY and Data Length Extension (DLE)** are now requested on every
   ESP32-C6 connection. The old Pixel 8-era workaround (`#if 0`) is gone, so
@@ -44,6 +44,8 @@ quicker, and re-pairing after reboot is reliable. Bluetooth has been tested
 and reported as more stable on both Android and iOS.
 
 ## Hardware support
+
+The statuses below are from the 2.8.1 baseline.
 
 | Feature | Status | Notes |
 | --- | --- | --- |
@@ -71,12 +73,12 @@ and reported as more stable on both Android and iOS.
 
 ## Quick start (prebuilt image)
 
-Download the 8 MB merged image from the [latest beta release](../../releases)
+Download the 8 MB merged image from a [CI build](#ci-builds) of this branch
 and flash it at offset `0x0`:
 
 ```bash
 esptool --chip esp32c6 --port /dev/ttyACM0 --baud 921600 \
-  write-flash 0x0 NessoN1-Meshtastic-2.8.1-beta-8MB.bin
+  write-flash 0x0 NessoN1-Meshtastic-2.8.3.65961e2-8MB.bin
 ```
 
 Optional, for a clean start (erases settings/NVS):
@@ -93,25 +95,24 @@ Then reset / re-plug the USB cable. If the serial port does not appear, hold
 > credentials, or keys — only bootloader, partitions, application, and the
 > LittleFS assets.
 
-### Upgrading from the alpha build
+### Upgrading an existing installation
 
-After flashing, **forget/remove the device from your phone's Bluetooth list
-and pair again**. Old bonds from the alpha firmware are the most common cause
-of odd BLE behaviour after an update.
-
-If you only want to test the Bluetooth changes and keep your current settings,
-flash the application partition instead (bootloader and partition table are
-unchanged):
+To keep your current settings on an existing Nesso N1 installation with the
+same partition layout, flash the application partition:
 
 ```bash
 esptool --chip esp32c6 --port /dev/ttyACM0 --baud 921600 \
-  write-flash 0x10000 NessoN1-Meshtastic-2.8.1-beta.app.bin
+  write-flash 0x10000 NessoN1-Meshtastic-2.8.3.65961e2.app.bin
 ```
+
+If Bluetooth pairing fails after updating from an older build, forget the
+device in your phone's Bluetooth settings and pair again.
 
 ## CI builds
 
-The **Build Nesso N1 firmware** workflow runs on pushes to `main`, pull requests,
-and manual runs from the **Actions** tab. Download the `nesso-n1-firmware-…` artifact
+The **Build Nesso N1 firmware** workflow runs on pushes to `main` or
+`meshstatic-2.8.3`, on pull requests, and on manual runs from the **Actions** tab.
+Download the `nesso-n1-firmware-…` artifact
 from a successful run. It contains an 8 MB factory image for offset `0x0`, an
 app-only image for offset `0x10000`, and SHA-256 checksums. Flash the app-only
 image on an existing port installation to keep its settings.
@@ -123,29 +124,23 @@ image on an existing port installation to keep its settings.
    ```bash
    git clone https://github.com/meshtastic/firmware.git
    cd firmware
-   git checkout v2.8.1.8e6a88d
+   git checkout v2.8.3.65961e2
+   git submodule update --init --recursive
    ```
 
 2. Apply the combined patch:
 
    ```bash
-   git apply /path/to/patches/meshtastic-2.8.1-arduino-nesso-n1.patch
+   git apply /path/to/patches/meshtastic-2.8.3-arduino-nesso-n1.patch
    ```
 
-   (Alternatively, copy `variants/esp32c6/arduino_nesso_n1/` into the tree and
-   apply only the `src/` changes; the combined patch already includes both.)
-
-   If you already applied the alpha port patch, apply only the BLE 0.2 delta
-   on top of it:
+3. Build the variant with the same pioarduino Core version as CI:
 
    ```bash
-   git apply /path/to/patches/meshtastic-2.8.1-ble0.2.patch
-   ```
-
-3. Build the variant with PlatformIO:
-
-   ```bash
-   pio run -e arduino-nesso-n1
+   export PLATFORMIO_CORE_DIR="$PWD/.platformio-nesso-2.8.3"
+   python3 -m venv "$PLATFORMIO_CORE_DIR/penv"
+   "$PLATFORMIO_CORE_DIR/penv/bin/python" -m pip install 'pioarduino==6.2.1'
+   "$PLATFORMIO_CORE_DIR/penv/bin/pio" run -e arduino-nesso-n1 -t mtjson
    ```
 
    The build target is `arduino-nesso-n1` (ESP32-C6, 8 MB, BLE on, LovyanGFX,
@@ -154,20 +149,8 @@ image on an existing port installation to keep its settings.
 
 ### Build troubleshooting
 
-If the build stops with `ModuleNotFoundError: No module named
-'SCons.Tool.FortranCommon'` (or `can't open file '.../tool-scons/scons.py'`),
-the PlatformIO Core `tool-scons` version does not match the version expected
-by the pioarduino ESP32 platform (SCons 4.8.1). With PlatformIO Core 6.2.0 the
-requirement is read from the uv-cached copy of PlatformIO, so align **both**
-copies of `platformio/dependencies.py` to the pioarduino 4.8.1 package:
-
-```text
-~/.local/share/pipx/venvs/platformio/lib/python3.12/site-packages/platformio/dependencies.py
-~/.platformio/.cache/uv/archive-v0/*/platformio/dependencies.py
-```
-
-Use `tool-scons` = `~4.40801.0`, or point it directly at
-`https://github.com/pioarduino/registry/releases/download/0.0.1/scons-4.8.1.zip`.
+The upstream ESP32 platform `55.03.312-1` uses SCons 4.11.1. Use the isolated
+pioarduino environment above to keep it separate from the 2.8.1 toolchain.
 
 Also note that a stale `sdkconfig.<env>` file wins over `sdkconfig.defaults`:
 if a key is already present as `# CONFIG_... is not set`, change it to `=y`
@@ -227,8 +210,8 @@ like successful local TX with no network join.
 
 ```text
 patches/
-  meshtastic-2.8.1-arduino-nesso-n1.patch  Combined port + BLE 0.2 (all changed files)
-  meshtastic-2.8.1-ble0.2.patch            BLE 0.2 delta, for the alpha port patch
+  meshtastic-2.8.3-arduino-nesso-n1.patch  Combined patch for v2.8.3.65961e2
+  meshtastic-2.8.1-ble0.2.patch           Historical BLE 0.2 delta for the 2.8.1 alpha port
 variants/                                  Board variant sources (pins, display, touch, GPIO expander, README)
 ```
 
