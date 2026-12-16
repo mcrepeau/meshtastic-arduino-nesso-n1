@@ -939,7 +939,7 @@ index 1ad9086..992efd5 100644
  class i2cButtonThread : public Observable<const InputEvent *>, public concurrency::OSThread
  {
 diff --git a/src/main.cpp b/src/main.cpp
-index d9f4818..af4fae8 100644
+index d9f4818..d151351 100644
 --- a/src/main.cpp
 +++ b/src/main.cpp
 @@ -613,7 +613,7 @@ void setup()
@@ -951,6 +951,20 @@ index d9f4818..af4fae8 100644
      pinMode(LORA_CS, OUTPUT);
      digitalWrite(LORA_CS, 1);
      c6l_init();
+@@ -1359,10 +1359,9 @@ extern meshtastic_DeviceMetadata getDeviceMetadata()
+     // Range test is always excluded as of 2.8
+     deviceMetadata.excluded_modules |= meshtastic_ExcludedModules_RANGETEST_CONFIG;
+ 
+-// No bluetooth on these targets (yet):
+-// Pico W / 2W may get it at some point
+-// Portduino and ESP32-C6 are excluded because we don't have a working bluetooth stacks integrated yet.
+-#if defined(ARCH_RP2040) || defined(ARCH_PORTDUINO) || defined(ARCH_STM32) || defined(CONFIG_IDF_TARGET_ESP32C6) || !HAS_BLUETOOTH
++// The Nesso N1 uses NimBLE on ESP32-C6 and supports Bluetooth configuration.
++#if !HAS_BLUETOOTH || defined(ARCH_RP2040) || defined(ARCH_PORTDUINO) || defined(ARCH_STM32) || \
++    (defined(CONFIG_IDF_TARGET_ESP32C6) && !defined(ARDUINO_NESSO_N1))
+     deviceMetadata.excluded_modules |= meshtastic_ExcludedModules_BLUETOOTH_CONFIG;
+ #endif
+ 
 diff --git a/src/main.h b/src/main.h
 index 9d7849c..34a9cc9 100644
 --- a/src/main.h
