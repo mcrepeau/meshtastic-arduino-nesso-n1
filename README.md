@@ -73,7 +73,7 @@ The statuses below are from the 2.8.1 baseline.
 
 ## Quick start (prebuilt image)
 
-Download the 8 MB merged image from a [CI build](#ci-builds) of this branch
+Download the 8 MB merged image from a [release or CI build](#ci-builds)
 and flash it at offset `0x0`:
 
 ```bash
@@ -110,12 +110,15 @@ device in your phone's Bluetooth settings and pair again.
 
 ## CI builds
 
-The **Build Nesso N1 firmware** workflow runs on pushes to `main` or
-`meshstatic-2.8.3`, on pull requests, and on manual runs from the **Actions** tab.
-Download the `nesso-n1-firmware-…` artifact
-from a successful run. It contains an 8 MB factory image for offset `0x0`, an
-app-only image for offset `0x10000`, and SHA-256 checksums. Flash the app-only
-image on an existing port installation to keep its settings.
+- **Tagged builds.** Pushing a version tag matching `nesso-v*-r*`, such as
+  `nesso-v2.8.3.65961e2-r1`, builds the tagged commit and publishes the binaries
+  and checksums under [GitHub Releases](../../releases).
+- **On-demand builds.** Open **Actions → Build Nesso N1 firmware → Run workflow**,
+  select the branch, and start the run. Download the `nesso-n1-firmware-…`
+  artifact from the completed run.
+
+Both build types produce an 8 MB factory image for offset `0x0`, an app-only
+image for offset `0x10000`, and `SHA256SUMS.txt`.
 
 ## Build from source
 
