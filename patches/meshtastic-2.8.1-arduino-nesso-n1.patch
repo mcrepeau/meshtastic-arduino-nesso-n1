@@ -523,7 +523,7 @@ index 485acd2..ab44401 100644
      GpioPin *p = new GpioVirtPin(); // Just simulate a pin
  #endif
 diff --git a/src/graphics/draw/MenuHandler.cpp b/src/graphics/draw/MenuHandler.cpp
-index 0876f39..3ddeb2f 100644
+index 0876f39..d97a76a 100644
 --- a/src/graphics/draw/MenuHandler.cpp
 +++ b/src/graphics/draw/MenuHandler.cpp
 @@ -48,6 +48,8 @@
@@ -645,7 +645,27 @@ index 0876f39..3ddeb2f 100644
  void menuHandler::rebootMenu()
  {
      static const char *optionsArray[] = {"Back", "Confirm"};
-@@ -2732,9 +2837,9 @@ void menuHandler::screenOptionsMenu()
+@@ -2705,14 +2810,11 @@ void menuHandler::wifiToggleMenu()
+     else
+         bannerOptions.InitialSelected = 1;
+     bannerOptions.bannerCallback = [](int selected) -> void {
+-        if (selected == Wifi_disable) {
+-            config.network.wifi_enabled = false;
+-            config.bluetooth.enabled = true;
+-            service->reloadConfig(SEGMENT_CONFIG);
+-            rebootAtMsec = Time::timerEndsAtMillis(DEFAULT_REBOOT_SECONDS * 1000);
+-        } else if (selected == Wifi_enable) {
+-            config.network.wifi_enabled = true;
+-            config.bluetooth.enabled = false;
++        if (selected == Wifi_disable || selected == Wifi_enable) {
++            config.network.wifi_enabled = selected == Wifi_enable;
++#if !defined(ARDUINO_NESSO_N1)
++            config.bluetooth.enabled = !config.network.wifi_enabled;
++#endif
+             service->reloadConfig(SEGMENT_CONFIG);
+             rebootAtMsec = Time::timerEndsAtMillis(DEFAULT_REBOOT_SECONDS * 1000);
+         }
+@@ -2732,9 +2834,9 @@ void menuHandler::screenOptionsMenu()
      bool hasSupportBrightness = false;
  #endif
  
@@ -658,7 +678,7 @@ index 0876f39..3ddeb2f 100644
      int options = 1;
  
      // Only show brightness for B&W displays
-@@ -2743,6 +2848,13 @@ void menuHandler::screenOptionsMenu()
+@@ -2743,6 +2845,13 @@ void menuHandler::screenOptionsMenu()
          optionsEnumArray[options++] = Brightness;
      }
  
@@ -672,7 +692,7 @@ index 0876f39..3ddeb2f 100644
      optionsArray[options] = "Frame Visibility";
      optionsEnumArray[options++] = FrameToggles;
  
-@@ -2766,6 +2878,9 @@ void menuHandler::screenOptionsMenu()
+@@ -2766,6 +2875,9 @@ void menuHandler::screenOptionsMenu()
          if (selected == Brightness) {
              menuHandler::menuQueue = menuHandler::BrightnessPicker;
              screen->runNow();
@@ -682,7 +702,7 @@ index 0876f39..3ddeb2f 100644
          } else if (selected == FrameToggles) {
              menuHandler::menuQueue = menuHandler::FrameToggles;
              screen->runNow();
-@@ -3228,6 +3343,9 @@ void menuHandler::handleMenuSwitch(OLEDDisplay *display)
+@@ -3228,6 +3340,9 @@ void menuHandler::handleMenuSwitch(OLEDDisplay *display)
      case MuiPicker:
          switchToMUIMenu();
          break;
@@ -1514,9 +1534,48 @@ index dad0a8c..055d4ae 100644
  
    private:
 diff --git a/src/platform/esp32/main-esp32.cpp b/src/platform/esp32/main-esp32.cpp
-index 1cc1a1c..6fa14e7 100644
+index 1cc1a1c..c320f6e 100644
 --- a/src/platform/esp32/main-esp32.cpp
 +++ b/src/platform/esp32/main-esp32.cpp
+@@ -45,7 +45,10 @@ static bool bluetoothMemoryReleaseWarned;
+ #if !defined(CONFIG_IDF_TARGET_ESP32S2) && !MESHTASTIC_EXCLUDE_BLUETOOTH
+ static bool isNetworkConfiguredToDisableBluetooth()
+ {
+-#if HAS_WIFI
++#if defined(ARDUINO_NESSO_N1)
++    // The Nesso N1 SDK enables Wi-Fi and BLE coexistence.
++    return false;
++#elif HAS_WIFI
+     return isWifiAvailable();
+ #elif defined(USE_WS5500) || defined(USE_CH390D)
+     return config.network.wifi_enabled;
+@@ -73,8 +76,7 @@ static bool shouldReleaseBluetoothMemory()
+         return false;
+     }
+ 
+-    // On ESP32 targets WiFi and BLE share radio resources. When WiFi is configured for this boot,
+-    // BLE will not be started, so its reserved memory can be returned to the heap until reboot.
++    // Reclaim BLE memory until reboot on targets that disable BLE when networking starts.
+     if (isNetworkConfiguredToDisableBluetooth()) {
+         return true;
+     }
+@@ -102,13 +104,11 @@ void setBluetoothEnable(bool enable)
+     }
+ 
+ #if defined(USE_WS5500) || defined(USE_CH390D)
+-    if ((config.bluetooth.enabled == true) && (config.network.wifi_enabled == false))
+-#elif HAS_WIFI
+-    if (!isWifiAvailable() && config.bluetooth.enabled == true)
++    const bool networkBlocksBluetooth = config.network.wifi_enabled;
+ #else
+-    if (config.bluetooth.enabled == true)
++    const bool networkBlocksBluetooth = isNetworkConfiguredToDisableBluetooth();
+ #endif
+-    {
++    if (config.bluetooth.enabled && !networkBlocksBluetooth) {
+         if (!nimbleBluetooth) {
+             nimbleBluetooth = new NimbleBluetooth();
+         }
 @@ -121,9 +121,16 @@ void setBluetoothEnable(bool enable)
          // For deep-sleep, shutdown hardware with nimbleBluetooth->deinit(). Requires reboot to reverse
      }

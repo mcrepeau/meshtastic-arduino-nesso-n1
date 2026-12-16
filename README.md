@@ -169,6 +169,10 @@ if a key is already present as `# CONFIG_... is not set`, change it to `=y`
 
 ### Bluetooth (BLE)
 
+- On the Nesso N1, Bluetooth can stay connected while the device joins a Wi-Fi
+  network. The two settings are independent. If an earlier build switched
+  Bluetooth off when you enabled Wi-Fi, use **System → Bluetooth Toggle → Enabled**
+  once to turn it back on.
 - On ESP32-C6, `NimbleBluetooth::onConnect()` requests 2M PHY
   (`ble_gap_set_prefered_le_phy`) and DLE 251 bytes
   (`ble_gap_set_data_len`). Both calls are logged at info/warn level.
