@@ -523,7 +523,7 @@ index 485acd2..ab44401 100644
      GpioPin *p = new GpioVirtPin(); // Just simulate a pin
  #endif
 diff --git a/src/graphics/draw/MenuHandler.cpp b/src/graphics/draw/MenuHandler.cpp
-index 0876f39..d97a76a 100644
+index 0876f39..2da8966 100644
 --- a/src/graphics/draw/MenuHandler.cpp
 +++ b/src/graphics/draw/MenuHandler.cpp
 @@ -48,6 +48,8 @@
@@ -574,7 +574,7 @@ index 0876f39..d97a76a 100644
 +            }
 +
 +#if defined(HELTEC_MESH_NODE_T114) || defined(HELTEC_VISION_MASTER_T190) || defined(T_DECK) || defined(T_LORA_PAGER) ||          \
-+    HAS_TFT || defined(HACKADAY_COMMUNICATOR) || defined(ARDUINO_NESSO_N1)
++    HAS_TFT || defined(HACKADAY_COMMUNICATOR)
 +            const ScreenColor &color = option.value;
 +            if (color.useVariant) {
 +                LOG_INFO("Setting color to system default or defined variant");
@@ -682,9 +682,9 @@ index 0876f39..d97a76a 100644
          optionsEnumArray[options++] = Brightness;
      }
  
-+    // Only show screen color for TFT displays
-+#if defined(HELTEC_MESH_NODE_T114) || defined(HELTEC_VISION_MASTER_T190) || defined(T_DECK) || defined(T_LORA_PAGER) ||          \
-+    HAS_TFT || defined(HACKADAY_COMMUNICATOR) || defined(ARDUINO_NESSO_N1)
++    // The Nesso N1 applies display colors through the Theme menu.
++#if (defined(HELTEC_MESH_NODE_T114) || defined(HELTEC_VISION_MASTER_T190) || defined(T_DECK) || defined(T_LORA_PAGER) ||         \
++     HAS_TFT || defined(HACKADAY_COMMUNICATOR)) && !defined(ARDUINO_NESSO_N1)
 +    optionsArray[options] = "Screen Color";
 +    optionsEnumArray[options++] = ScreenColor;
 +#endif
