@@ -57,8 +57,8 @@ NessoPowerSample readNessoPower()
 
     uint8_t vin;
     if (readRegister(vinExpanderAddress, expanderInputRegister, &vin, sizeof(vin))) {
-        // The board's VIN_DETECT signal is active low.
-        sample.externalPower = (vin & vinDetectPinMask) == 0;
+        // The board's VIN_DETECT divider goes high when CHG_VIN is present.
+        sample.externalPower = (vin & vinDetectPinMask) != 0;
     }
 
     uint8_t chargerStatus;

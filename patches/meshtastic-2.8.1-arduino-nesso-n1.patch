@@ -1628,7 +1628,7 @@ index 0000000..040b59c
 +};
 diff --git a/variants/esp32c6/arduino_nesso_n1/NessoPower.cpp b/variants/esp32c6/arduino_nesso_n1/NessoPower.cpp
 new file mode 100644
-index 0000000..204fc1d
+index 0000000..572a68d
 --- /dev/null
 +++ b/variants/esp32c6/arduino_nesso_n1/NessoPower.cpp
 @@ -0,0 +1,86 @@
@@ -1691,8 +1691,8 @@ index 0000000..204fc1d
 +
 +    uint8_t vin;
 +    if (readRegister(vinExpanderAddress, expanderInputRegister, &vin, sizeof(vin))) {
-+        // The board's VIN_DETECT signal is active low.
-+        sample.externalPower = (vin & vinDetectPinMask) == 0;
++        // The board's VIN_DETECT divider goes high when CHG_VIN is present.
++        sample.externalPower = (vin & vinDetectPinMask) != 0;
 +    }
 +
 +    uint8_t chargerStatus;
