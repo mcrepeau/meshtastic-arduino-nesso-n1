@@ -2,8 +2,7 @@ name: Build Nesso N1 firmware
 
 on:
   push:
-    branches: [main]
-  pull_request:
+    tags: ['nesso-v*-r*']
   workflow_dispatch:
 
 permissions:
@@ -11,6 +10,9 @@ permissions:
 
 jobs:
   build:
+    if: >-
+      (github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted) ||
+      (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -89,3 +91,28 @@ jobs:
           name: nesso-n1-firmware-${{ github.sha }}
           path: dist/
           if-no-files-found: error
+          overwrite: true
+
+  release:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency: nesso-release-${{ github.ref }}
+
+    steps:
+      - name: Download firmware images
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: nesso-n1-firmware-${{ github.sha }}
+          path: dist
+
+      - name: Publish the tagged release
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum --check SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" ./*.bin SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "$GITHUB_REF_NAME" --generate-notes

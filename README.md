@@ -71,12 +71,12 @@ and reported as more stable on both Android and iOS.
 
 ## Quick start (prebuilt image)
 
-Download the 8 MB merged image from the [latest beta release](../../releases)
+Download the 8 MB merged image from a [release or CI build](#ci-builds)
 and flash it at offset `0x0`:
 
 ```bash
 esptool --chip esp32c6 --port /dev/ttyACM0 --baud 921600 \
-  write-flash 0x0 NessoN1-Meshtastic-2.8.1-beta-8MB.bin
+  write-flash 0x0 NessoN1-Meshtastic-2.8.1.8e6a88d-8MB.bin
 ```
 
 Optional, for a clean start (erases settings/NVS):
@@ -105,16 +105,20 @@ unchanged):
 
 ```bash
 esptool --chip esp32c6 --port /dev/ttyACM0 --baud 921600 \
-  write-flash 0x10000 NessoN1-Meshtastic-2.8.1-beta.app.bin
+  write-flash 0x10000 NessoN1-Meshtastic-2.8.1.8e6a88d.app.bin
 ```
 
 ## CI builds
 
-The **Build Nesso N1 firmware** workflow runs on pushes to `main`, pull requests,
-and manual runs from the **Actions** tab. Download the `nesso-n1-firmware-…` artifact
-from a successful run. It contains an 8 MB factory image for offset `0x0`, an
-app-only image for offset `0x10000`, and SHA-256 checksums. Flash the app-only
-image on an existing port installation to keep its settings.
+- **Tagged builds.** Pushing a version tag matching `nesso-v*-r*`, such as
+  `nesso-v2.8.1.8e6a88d-r2`, builds the tagged commit and publishes the binaries
+  and checksums under [GitHub Releases](../../releases).
+- **On-demand builds.** Open **Actions → Build Nesso N1 firmware → Run workflow**,
+  select the branch, and start the run. Download the `nesso-n1-firmware-…`
+  artifact from the completed run.
+
+Both build types produce an 8 MB factory image for offset `0x0`, an app-only
+image for offset `0x10000`, and `SHA256SUMS.txt`.
 
 ## Build from source
 
