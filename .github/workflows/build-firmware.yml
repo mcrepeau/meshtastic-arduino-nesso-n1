@@ -1,0 +1,91 @@
+name: Build Nesso N1 firmware
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      PLATFORMIO_CORE_DIR: ${{ github.workspace }}/.platformio
+
+    steps:
+      - name: Check out the port
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Check out Meshtastic v2.8.1
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          repository: meshtastic/firmware
+          ref: 8e6a88d06f44cad26f1e8d7cd402939ccacb9b4c
+          path: firmware
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Apply the port and pin the ESP32 platform
+        working-directory: firmware
+        env:
+          ESP32_PLATFORM_REVISION: f89295f6a617a8ec611f4bd4eb2f998799dc5dc8
+        run: |
+          git apply --check ../patches/meshtastic-2.8.1-arduino-nesso-n1.patch
+          git apply ../patches/meshtastic-2.8.1-arduino-nesso-n1.patch
+          # Use a fixed snapshot of the platform branch referenced by Meshtastic.
+          sed -i "s|archive/refs/heads/55\.03\.311\.zip|archive/${ESP32_PLATFORM_REVISION}.zip|" \
+            variants/esp32/esp32-common.ini
+          grep -Fq "archive/${ESP32_PLATFORM_REVISION}.zip" variants/esp32/esp32-common.ini
+
+      - name: Set up Python
+        uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: '3.12'
+
+      - name: Install pioarduino
+        run: |
+          python -m venv "$PLATFORMIO_CORE_DIR/penv"
+          # This core matches the ESP32 platform's SCons 4.8.1 requirement.
+          "$PLATFORMIO_CORE_DIR/penv/bin/python" -m pip install 'pioarduino==6.1.19'
+
+      - name: Compile firmware and build LittleFS
+        working-directory: firmware
+        run: '"$PLATFORMIO_CORE_DIR/penv/bin/pio" run -e arduino-nesso-n1 -t mtjson'
+
+      - name: Package flash images
+        working-directory: firmware
+        run: |
+          build_dir=.pio/build/arduino-nesso-n1
+          shopt -s nullglob
+          factory_images=("$build_dir"/firmware-arduino-nesso-n1-*.factory.bin)
+          if (( ${#factory_images[@]} != 1 )); then
+            echo 'Expected exactly one Nesso N1 factory binary' >&2
+            exit 1
+          fi
+          factory="${factory_images[0]}"
+          app="${factory%.factory.bin}"
+          version="${app##*/firmware-arduino-nesso-n1-}"
+          littlefs="$build_dir/littlefs-arduino-nesso-n1-$version.bin"
+          merged="../dist/NessoN1-Meshtastic-$version-8MB.bin"
+
+          mkdir -p ../dist
+          # The pinned partition table places app0 at 0x10000 and LittleFS at 0x670000.
+          "$PLATFORMIO_CORE_DIR/penv/bin/python" -m esptool --chip esp32c6 merge-bin \
+            --pad-to-size 8MB -o "$merged" 0x0 "$factory" 0x670000 "$littlefs"
+          cmp -n "$(stat -c %s "$app.bin")" "$merged" "$app.bin" $((0x10000)) 0
+          cmp -n "$(stat -c %s "$littlefs")" "$merged" "$littlefs" $((0x670000)) 0
+          cp "$app.bin" "../dist/NessoN1-Meshtastic-$version.app.bin"
+          (cd ../dist && sha256sum ./*.bin > SHA256SUMS.txt)
+
+      - name: Upload firmware images
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: nesso-n1-firmware-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error

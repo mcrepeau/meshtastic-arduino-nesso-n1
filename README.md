@@ -108,6 +108,14 @@ esptool --chip esp32c6 --port /dev/ttyACM0 --baud 921600 \
   write-flash 0x10000 NessoN1-Meshtastic-2.8.1-beta.app.bin
 ```
 
+## CI builds
+
+The **Build Nesso N1 firmware** workflow runs on pushes to `main`, pull requests,
+and manual runs from the **Actions** tab. Download the `nesso-n1-firmware-…` artifact
+from a successful run. It contains an 8 MB factory image for offset `0x0`, an
+app-only image for offset `0x10000`, and SHA-256 checksums. Flash the app-only
+image on an existing port installation to keep its settings.
+
 ## Build from source
 
 1. Clone the upstream firmware and check out the base tag:
