@@ -3,14 +3,14 @@
 Community firmware port of [Meshtastic](https://meshtastic.org/) for the
 **Arduino Nesso N1** (ESP32-C6).
 
-> **Status: 2.8.3 development build.** This branch tracks Meshtastic
-> `v2.8.3.65961e2` Alpha. Hardware validation of the new base is pending.
-> The [2.8.1 Nesso N1 baseline](../../tree/nesso-v2.8.1.8e6a88d-r1) remains
-> available for comparison.
->
-> This is an unofficial, community-maintained port. It is **not** affiliated
-> with, sponsored by, or endorsed by Meshtastic or Arduino. Use at your own
-> risk.
+This is a fork of the [original Arduino Nesso N1 port](https://github.com/chinderdelis/meshtastic-arduino-nesso-n1) by chinderdelis. The port applies board-specific patches to the [upstream Meshtastic firmware](https://github.com/meshtastic/firmware).
+
+The 2.8.3 port was tested on an Arduino Nesso N1. The
+[Nesso N1 2.8.3 r1 release](https://github.com/mcrepeau/meshtastic-arduino-nesso-n1/releases/tag/nesso-v2.8.3.65961e2-r1)
+is based on
+[Meshtastic v2.8.3.65961e2 Alpha](https://github.com/meshtastic/firmware/releases/tag/v2.8.3.65961e2).
+The [2.8.1 Nesso N1 baseline](https://github.com/mcrepeau/meshtastic-arduino-nesso-n1/tree/nesso-v2.8.1.8e6a88d-r1) is also available.
+This is an unofficial, community-maintained port.
 
 ## Overview
 
@@ -73,15 +73,16 @@ The statuses below are from the 2.8.1 baseline.
 
 ## Quick start (prebuilt image)
 
-Download the 8 MB merged image from a [release or CI build](#ci-builds)
-and flash it at offset `0x0`:
+Download the 8 MB factory image from the [Nesso N1 2.8.3 r1 release](https://github.com/mcrepeau/meshtastic-arduino-nesso-n1/releases/tag/nesso-v2.8.3.65961e2-r1).
+Flash it at offset `0x0` for a fresh install.
 
 ```bash
 esptool --chip esp32c6 --port /dev/ttyACM0 --baud 921600 \
   write-flash 0x0 NessoN1-Meshtastic-2.8.3.65961e2-8MB.bin
 ```
 
-Optional, for a clean start (erases settings/NVS):
+For a full flash erase, run this command before the write command above.
+It removes the existing firmware and settings.
 
 ```bash
 esptool --chip esp32c6 --port /dev/ttyACM0 erase-flash
@@ -97,8 +98,8 @@ Then reset / re-plug the USB cable. If the serial port does not appear, hold
 
 ### Upgrading an existing installation
 
-To keep your current settings on an existing Nesso N1 installation with the
-same partition layout, flash the application partition:
+To keep your settings on an existing Nesso N1 installation with the same
+partition layout, use the app-only image from the same release.
 
 ```bash
 esptool --chip esp32c6 --port /dev/ttyACM0 --baud 921600 \
@@ -112,7 +113,7 @@ device in your phone's Bluetooth settings and pair again.
 
 - **Tagged builds.** Pushing a version tag matching `nesso-v*-r*`, such as
   `nesso-v2.8.3.65961e2-r1`, builds the tagged commit and publishes the binaries
-  and checksums under [GitHub Releases](../../releases).
+  and checksums under [GitHub Releases](https://github.com/mcrepeau/meshtastic-arduino-nesso-n1/releases).
 - **On-demand builds.** Open **Actions → Build Nesso N1 firmware → Run workflow**,
   select the branch, and start the run. Download the `nesso-n1-firmware-…`
   artifact from the completed run.
@@ -161,7 +162,10 @@ if a key is already present as `# CONFIG_... is not set`, change it to `=y`
 
 ## Technical notes
 
-### Bluetooth (BLE)
+### Wi-Fi and Bluetooth (BLE)
+
+Use the Meshtastic phone app's network settings to enter your Wi-Fi SSID and
+password.
 
 - On the Nesso N1, Bluetooth can stay connected while the device joins a Wi-Fi
   network. The two settings are independent. If an earlier build switched
@@ -182,6 +186,9 @@ if a key is already present as `# CONFIG_... is not set`, change it to `=y`
 The board uses an ST7789 panel driven through LovyanGFX in landscape
 orientation (`TFT_HEIGHT 240`, `TFT_WIDTH 135`, offsets `X -52`, `Y 40`,
 `TFT_OFFSET_ROTATION 2`).
+
+Use **Theme** in the on-device display settings to change the screen colors.
+The backlight supports on and off, so the brightness slider is unavailable.
 
 ### Battery and input power
 
@@ -220,6 +227,7 @@ variants/                                  Board variant sources (pins, display,
 
 ## Credits
 
+- [chinderdelis](https://github.com/chinderdelis/meshtastic-arduino-nesso-n1) developed the original Arduino Nesso N1 port.
 - [Meshtastic firmware](https://github.com/meshtastic/firmware) — upstream
   project and firmware.
 - [Arduino](https://www.arduino.cc/) — Nesso N1 hardware.
